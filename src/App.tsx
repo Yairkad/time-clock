@@ -9,17 +9,18 @@ import { checkForUpdate, type UpdateInfo } from './native/update';
 import { Home } from './screens/Home';
 import { Journal } from './screens/Journal';
 import { Settings } from './screens/Settings';
+import { Stats } from './screens/Stats';
 
 const TABS = [
   { id: 'home', label: 'ראשי', Icon: Clock },
   { id: 'journal', label: 'יומן', Icon: CalendarDays },
   { id: 'settings', label: 'הגדרות', Icon: SettingsIcon },
 ] as const;
-type Tab = (typeof TABS)[number]['id'];
+type Tab = (typeof TABS)[number]['id'] | 'stats';
 
 const fromHash = (): Tab => {
   const h = location.hash.slice(1);
-  return (TABS.some((t) => t.id === h) ? h : 'home') as Tab;
+  return (h === 'stats' || TABS.some((t) => t.id === h) ? h : 'home') as Tab;
 };
 
 export function App() {
@@ -85,7 +86,8 @@ export function App() {
       </nav>
 
       <main className="content">
-        {tab === 'home' && <Home goEmployers={() => go('settings')} />}
+        {tab === 'home' && <Home goEmployers={() => go('settings')} goStats={() => go('stats')} />}
+        {tab === 'stats' && <Stats onBack={() => history.length > 1 ? history.back() : go('home')} />}
         {tab === 'journal' && <Journal />}
         {tab === 'settings' && <Settings />}
       </main>

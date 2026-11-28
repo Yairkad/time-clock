@@ -255,3 +255,21 @@ input, select { font: inherit; }
 .progress > div { height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent-2)); border-radius: 99px; transition: width .2s; }
 .progress.indeterminate > div { animation: indet 1.2s ease-in-out infinite; }
 @keyframes indet { 0% { margin-inline-start: -40%; } 100% { margin-inline-start: 100%; } }
+
+/* Charts */
+.bar-chart { width: 100%; }
+.bar-chart svg { display: block; touch-action: pan-y; }
+.readout { font-size: .85rem; min-height: 1.3em; margin-bottom: 4px; }
+.chart-card { display: block; width: 100%; text-align: start; border: 0; margin-top: 14px; font: inherit; color: inherit; cursor: pointer; }
+.chart-card-head { display: flex; justify-content: space-between; align-items: center; }
+.chart-card-head h3 { margin: 0 0 6px; font-size: .95rem; }
+.link-like { color: var(--accent); font-size: .85rem; display: inline-flex; align-items: center; }
+.stats { display: flex; flex-direction: column; gap: 12px; }
+.stats .card h3 { font-size: .95rem; }
+.stats .toolbar { justify-content: flex-start; flex-direction: row-reverse; }
+.stats .toolbar h2 { flex: 1; font-size: 1.15rem; }
+.hbar { display: flex; align-items: center; gap: 8px; margin: 8px 0; font-size: .9rem; }
+.hbar-name { width: 34%; display: flex; align-items: center; gap: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.swatch { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.hbar-track { flex: 1; height: 12px; background: #f1f5f9; border-radius: 4px; overflow: hidden; }
+.hbar-track > div { height: 100%; border-radius: 4px; }

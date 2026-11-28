@@ -1,4 +1,6 @@
-import { TriangleAlert } from 'lucide-react';
+import { ChevronLeft, TriangleAlert } from 'lucide-react';
+import { BarChart } from '../components/BarChart';
+import { dailyPoints } from '../domain/stats';
 import { useState } from 'react';
 import { OverlapList } from '../components/ShiftForm';
 import { EmployerForm } from './Employers';
@@ -10,7 +12,7 @@ import {
   todayPeriod, toTimeStr, totals, wage,
 } from '../domain/calc';
 
-export function Home({ goEmployers }: { goEmployers: () => void }) {
+export function Home({ goEmployers, goStats }: { goEmployers: () => void; goStats: () => void }) {
   const { service } = useData();
   const { toast, confirm } = useDialogs();
   const employer = useActiveEmployer();
@@ -106,6 +108,20 @@ export function Home({ goEmployers }: { goEmployers: () => void }) {
         <SummaryLine t={month} label="החודש:" />
         {activeHere && <p className="muted small-text">* רישום פעיל ייכלל בסיכום לאחר הסיום.</p>}
       </div>
+
+      <button className="card chart-card" onClick={goStats}>
+        <div className="chart-card-head">
+          <h3>שעות לפי יום · החודש</h3>
+          <span className="link-like">סטטיסטיקה <ChevronLeft size={16} /></span>
+        </div>
+        <BarChart
+          points={dailyPoints(shifts, currentMonthPeriod())}
+          value={(p) => p.hours}
+          format={(h) => formatHM(h * 3_600_000)}
+          height={96}
+          hint="לחיצה לפתיחת סטטיסטיקה מלאה"
+        />
+      </button>
 
     </div>
   );
