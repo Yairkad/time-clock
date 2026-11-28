@@ -40,7 +40,7 @@ export class TimeClockService {
 
   // ---- Employers ----
 
-  async addEmployer(input: { name: string; employeeName: string; rate: number }): Promise<Employer> {
+  async addEmployer(input: { name: string; employeeName: string; rate: number; contactEmail?: string; contactPhone?: string }): Promise<Employer> {
     const now = Date.now();
     const e: Employer = {
       id: uuid(),
@@ -49,6 +49,8 @@ export class TimeClockService {
       deleted: false,
       name: input.name.trim(),
       employeeName: input.employeeName.trim(),
+      contactEmail: input.contactEmail?.trim() || undefined,
+      contactPhone: input.contactPhone?.trim() || undefined,
       // The first rate applies to all past dates too (useful for retroactive entries).
       rates: [{ from: '1970-01-01', rate: input.rate }],
     };
@@ -59,12 +61,20 @@ export class TimeClockService {
 
   async updateEmployer(
     id: string,
-    input: { name: string; employeeName: string; rate: number; rateFrom: string },
+    input: { name: string; employeeName: string; rate: number; rateFrom: string; contactEmail?: string; contactPhone?: string },
   ) {
     const e = this.employer(id);
     if (!e) throw new ServiceError('המעסיק לא נמצא');
     const rates = rateOn(e, input.rateFrom) === input.rate ? e.rates : withRate(e.rates, input.rateFrom, input.rate);
-    const updated = { ...e, name: input.name.trim(), employeeName: input.employeeName.trim(), rates, updatedAt: Date.now() };
+    const updated = {
+      ...e,
+      name: input.name.trim(),
+      employeeName: input.employeeName.trim(),
+      contactEmail: input.contactEmail?.trim() || undefined,
+      contactPhone: input.contactPhone?.trim() || undefined,
+      rates,
+      updatedAt: Date.now(),
+    };
     await this.adapter.putEmployers([updated]);
     await this.applyRates(updated);
   }
@@ -107,7 +117,8 @@ export class TimeClockService {
   // ---- Shifts ----
 
   /** Starts a shift now. Only one active shift is allowed overall. */
-  async startShift(employerId: string): Promise<Shift> {
+  /** Starts a shift at `at` (default now; the widget passes the tap time). */
+  async startShift(employerId: string, at = Date.now()): Promise<Shift> {
     const e = this.employer(employerId);
     if (!e) throw new ServiceError('יש לבחור מעסיק');
     const active = this.activeShift();
@@ -126,19 +137,19 @@ export class TimeClockService {
       updatedAt: now,
       deleted: false,
       employerId,
-      start: now,
+      start: at,
       end: null,
-      rate: rateOn(e, toDateKey(now)),
+      rate: rateOn(e, toDateKey(at)),
     };
     await this.adapter.putShifts([shift]);
     return shift;
   }
 
-  async endShift(id: string) {
+  async endShift(id: string, at = Date.now()) {
     const shift = this.s.shifts.find((x) => x.id === id);
     if (!shift || shift.end !== null) return;
     const now = Date.now();
-    await this.adapter.putShifts(this.splitRecord(shift, shift.start, Math.max(now, shift.start), shift.note, now));
+    await this.adapter.putShifts(this.splitRecord(shift, shift.start, Math.max(at, shift.start), shift.note, now));
   }
 
   /**

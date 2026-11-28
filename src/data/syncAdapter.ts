@@ -34,6 +34,7 @@ const CURSOR_OVERLAP_MS = 10_000;
 // ---- Row mapping ----
 type EmployerRow = {
   id: string; user_id?: string; name: string; employee_name: string; rates: Employer['rates'];
+  contact_email?: string | null; contact_phone?: string | null;
   created_at: number; updated_at: number; deleted: boolean; server_updated_at?: string;
 };
 type ShiftRow = {
@@ -43,10 +44,12 @@ type ShiftRow = {
 
 const employerToRow = (e: Employer, userId: string): EmployerRow => ({
   id: e.id, user_id: userId, name: e.name, employee_name: e.employeeName, rates: e.rates,
+  contact_email: e.contactEmail ?? null, contact_phone: e.contactPhone ?? null,
   created_at: e.createdAt, updated_at: e.updatedAt, deleted: e.deleted,
 });
 const rowToEmployer = (r: EmployerRow): Employer => ({
   id: r.id, name: r.name, employeeName: r.employee_name, rates: r.rates ?? [],
+  contactEmail: r.contact_email ?? undefined, contactPhone: r.contact_phone ?? undefined,
   createdAt: Number(r.created_at), updatedAt: Number(r.updated_at), deleted: r.deleted,
 });
 const shiftToRow = (s: Shift, userId: string): ShiftRow => ({
@@ -82,6 +85,8 @@ export class SyncAdapter implements DataAdapter {
   private again = false;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private channel: RealtimeChannel | null = null;
+  /** Set when the database has no contact_* columns yet (migration not run). */
+  private noContactColumns = false;
 
   async init() {
     await this.local.init();
@@ -279,7 +284,14 @@ export class SyncAdapter implements DataAdapter {
     const shifts = snap.shifts.filter((s) => shiftIds.includes(s.id));
     // Employers first: shifts reference them.
     for (let i = 0; i < employers.length; i += PAGE) {
-      const { error } = await this.client!.from('employers').upsert(employers.slice(i, i + PAGE).map((e) => employerToRow(e, uid)));
+      let rows = employers.slice(i, i + PAGE).map((e) => employerToRow(e, uid));
+      if (this.noContactColumns) rows = rows.map(({ contact_email: _e, contact_phone: _p, ...r }) => r);
+      let { error } = await this.client!.from('employers').upsert(rows);
+      if (error && !this.noContactColumns && /contact_(email|phone)/.test(error.message)) {
+        // Database not migrated yet: sync without the contact fields.
+        this.noContactColumns = true;
+        ({ error } = await this.client!.from('employers').upsert(rows.map(({ contact_email: _e, contact_phone: _p, ...r }) => r)));
+      }
       if (error) throw error;
     }
     for (let i = 0; i < shifts.length; i += PAGE) {

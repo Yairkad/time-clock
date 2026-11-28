@@ -194,6 +194,10 @@ function buildPages(input: ReportInput): HTMLElement[] {
  * Hebrew shaping and direction correct without embedding fonts.
  */
 export async function exportPdf(input: ReportInput) {
+  await download(await buildPdfBlob(input), `${fileBase(input)}.pdf`);
+}
+
+export async function buildPdfBlob(input: ReportInput): Promise<Blob> {
   const [{ jsPDF }, { default: html2canvas }] = await Promise.all([import('jspdf'), import('html2canvas')]);
   const host = document.createElement('div');
   host.className = 'pdf-host';
@@ -207,7 +211,7 @@ export async function exportPdf(input: ReportInput) {
       if (i > 0) pdf.addPage();
       pdf.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, 210, 297);
     }
-    await download(pdf.output('blob'), `${fileBase(input)}.pdf`);
+    return pdf.output('blob');
   } finally {
     host.remove();
   }

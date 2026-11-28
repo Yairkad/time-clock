@@ -66,6 +66,8 @@ export function EmployerForm({ employer, onClose }: { employer?: Employer; onClo
   const today = toDateKey(Date.now());
   const [name, setName] = useState(employer?.name ?? '');
   const [employeeName, setEmployeeName] = useState(employer?.employeeName ?? service.settings().defaultEmployeeName);
+  const [contactEmail, setContactEmail] = useState(employer?.contactEmail ?? '');
+  const [contactPhone, setContactPhone] = useState(employer?.contactPhone ?? '');
   const [rate, setRate] = useState(employer ? String(currentRate(employer)) : '');
   const [rateFrom, setRateFrom] = useState(today);
 
@@ -73,8 +75,9 @@ export function EmployerForm({ employer, onClose }: { employer?: Employer; onClo
     const r = Number(rate);
     if (!name.trim()) return toast('יש להזין שם מעסיק', 'error');
     if (!rate || !(r >= 0)) return toast('יש להזין תעריף תקין', 'error');
-    if (employer) await service.updateEmployer(employer.id, { name, employeeName, rate: r, rateFrom: rateFrom || today });
-    else await service.addEmployer({ name, employeeName, rate: r });
+    if (contactEmail.trim() && !/^\S+@\S+\.\S+$/.test(contactEmail.trim())) return toast('כתובת מייל לא תקינה', 'error');
+    if (employer) await service.updateEmployer(employer.id, { name, employeeName, rate: r, rateFrom: rateFrom || today, contactEmail, contactPhone });
+    else await service.addEmployer({ name, employeeName, rate: r, contactEmail, contactPhone });
     toast('נשמר');
     onClose();
   };
@@ -93,6 +96,16 @@ export function EmployerForm({ employer, onClose }: { employer?: Employer; onClo
           שם העובד
           <input value={employeeName} onChange={(e) => setEmployeeName(e.target.value)} />
         </label>
+        <div className="row2">
+          <label>
+            מייל לשליחת דוח
+            <input type="email" dir="ltr" value={contactEmail} onChange={(e) => setContactEmail(e.target.value)} placeholder="אופציונלי" />
+          </label>
+          <label>
+            וואטסאפ לשליחת דוח
+            <input type="tel" dir="ltr" inputMode="tel" value={contactPhone} onChange={(e) => setContactPhone(e.target.value)} placeholder="050-0000000" />
+          </label>
+        </div>
         <label>
           תעריף שעתי (₪)
           <input type="number" inputMode="decimal" min="0" step="0.01" value={rate} onChange={(e) => setRate(e.target.value)} />

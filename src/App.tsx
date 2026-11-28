@@ -2,8 +2,8 @@ import { CalendarDays, Clock, Settings as SettingsIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { SyncBadge } from './components/SyncPanel';
 import { useData } from './data/context';
-import { toTimeStr } from './domain/calc';
-import { syncActiveNotification } from './native/notifications';
+import { applyPendingActions, clearLegacyNotification, syncNativeState, TimeClock } from './native/timeclock';
+import { isNative } from './native/platform';
 import { UpdateDialog } from './components/UpdateDialog';
 import { checkForUpdate, type UpdateInfo } from './native/update';
 import { Home } from './screens/Home';
@@ -32,10 +32,28 @@ export function App() {
 
   const activeEmployerName = active ? service.employer(active.employerId)?.name ?? '' : '';
 
-  // Persistent "at work" notification (Android app).
+  // Mirror state to the Android widget + "at work" notification.
+  const currentEmployer = service.employer(activeId);
   useEffect(() => {
-    void syncActiveNotification(active ? { employerName: activeEmployerName, startLabel: toTimeStr(active.start) } : null);
-  }, [active?.id, active?.start, activeEmployerName]);
+    void syncNativeState({
+      employerId: currentEmployer?.id ?? null,
+      employerName: currentEmployer?.name ?? '',
+      activeStart: active?.start ?? null,
+      activeEmployerName,
+    });
+  }, [currentEmployer?.id, currentEmployer?.name, active?.id, active?.start, activeEmployerName]);
+
+  // Apply start/stop taps from the widget / notification (on launch, resume, or live).
+  useEffect(() => {
+    if (!isNative()) return;
+    void clearLegacyNotification();
+    void applyPendingActions(service);
+    const subs: Promise<{ remove: () => Promise<void> }>[] = [TimeClock.addListener('actions', () => void applyPendingActions(service))];
+    void import('@capacitor/app').then(({ App: CapApp }) => {
+      subs.push(CapApp.addListener('resume', () => void applyPendingActions(service)));
+    });
+    return () => subs.forEach((s) => void s.then((h) => h.remove()));
+  }, [service]);
 
   // Check GitHub Releases for a newer APK once per launch.
   const [update, setUpdate] = useState<UpdateInfo | null>(null);

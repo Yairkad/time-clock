@@ -1,8 +1,10 @@
-import { FileSpreadsheet, FileText, Sheet } from 'lucide-react';
+import { FileSpreadsheet, FileText, Mail, MessageCircle, Sheet } from 'lucide-react';
 import { useState } from 'react';
 import { periodLabel } from '../domain/calc';
 import type { Employer, Period, Shift } from '../domain/types';
-import { exportCsv, exportPdf, exportXlsx, type ReportInput } from '../export/report';
+import { buildPdfBlob, exportCsv, exportPdf, exportXlsx, fileBase, type ReportInput } from '../export/report';
+import { formatHM, formatMoney, totals } from '../domain/calc';
+import { sendReport } from '../native/sendReport';
 import { Modal, useDialogs } from './Dialogs';
 
 /** Export the journal's current period as PDF / Excel / CSV. */
@@ -28,6 +30,26 @@ export function ExportDialog({ employer, period, shifts, onClose }: {
     }
   };
 
+  const send = (target: 'email' | 'whatsapp') =>
+    run(target, async () => {
+      const t = totals(closed);
+      const subject = `דוח שעות${employer.employeeName ? ` — ${employer.employeeName}` : ''} — ${periodLabel(period)}`;
+      const text = [
+        `דוח שעות ${periodLabel(period)}${employer.employeeName ? ` — ${employer.employeeName}` : ''}`,
+        `סה"כ ${formatHM(t.ms)} שעות · ${t.days} ימי עבודה${includeWage ? ` · ${formatMoney(t.wage)}` : ''}`,
+        'הדוח המלא מצורף כ-PDF.',
+      ].join('\n');
+      const res = await sendReport({
+        target,
+        to: target === 'email' ? employer.contactEmail! : employer.contactPhone!,
+        subject,
+        text,
+        pdf: await buildPdfBlob(input),
+        filename: `${fileBase(input)}.pdf`,
+      });
+      if (res === 'downloaded') toast('הקובץ ירד — יש לצרף אותו להודעה שנפתחה');
+    });
+
   return (
     <Modal title="ייצוא דוח" onClose={onClose}>
       <p className="muted">
@@ -52,6 +74,25 @@ export function ExportDialog({ employer, period, shifts, onClose }: {
         <button className="btn" disabled={!!busy} onClick={() => run('csv', () => exportCsv(input))}>
           <Sheet size={18} /> CSV
         </button>
+      </div>
+      <div className="send-section">
+        <h3>שליחה למעסיק</h3>
+        {employer.contactEmail || employer.contactPhone ? (
+          <div className="export-buttons">
+            {employer.contactEmail && (
+              <button className="btn" disabled={!!busy} onClick={() => send('email')}>
+                <Mail size={18} /> {busy === 'email' ? 'מכין…' : 'מייל'}
+              </button>
+            )}
+            {employer.contactPhone && (
+              <button className="btn" disabled={!!busy} onClick={() => send('whatsapp')}>
+                <MessageCircle size={18} /> {busy === 'whatsapp' ? 'מכין…' : 'וואטסאפ'}
+              </button>
+            )}
+          </div>
+        ) : (
+          <p className="muted small-text">להוספת מייל או וואטסאפ של המעסיק: הגדרות ← מעסיקים ← עריכה.</p>
+        )}
       </div>
     </Modal>
   );

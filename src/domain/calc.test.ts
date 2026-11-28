@@ -106,3 +106,12 @@ describe('version compare', () => {
     expect(isNewer('v0.1.0', '0.2.0')).toBe(false);
   });
 });
+
+import { toWhatsAppNumber } from '../native/sendReport';
+describe('whatsapp number', () => {
+  it('normalizes Israeli numbers', () => {
+    expect(toWhatsAppNumber('050-123-4567')).toBe('972501234567');
+    expect(toWhatsAppNumber('+972 50 123 4567')).toBe('972501234567');
+    expect(toWhatsAppNumber('00972501234567')).toBe('972501234567');
+  });
+});

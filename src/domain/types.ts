@@ -18,6 +18,9 @@ export interface Employer extends BaseRecord {
   employeeName: string;
   /** Rate history, sorted ascending by `from`. */
   rates: RateEntry[];
+  /** Where reports are sent (optional). */
+  contactEmail?: string;
+  contactPhone?: string;
 }
 
 export interface Shift extends BaseRecord {

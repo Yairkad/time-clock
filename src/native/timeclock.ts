@@ -1,0 +1,78 @@
+import { registerPlugin, type PluginListenerHandle } from '@capacitor/core';
+import type { TimeClockService } from '../data/service';
+import { isNative } from './platform';
+
+interface PendingAction {
+  type: 'start' | 'end';
+  at: number;
+  employerId?: string;
+}
+
+interface TimeClockPlugin {
+  setState(o: { employerId: string | null; employerName: string; activeStart: number | null; activeEmployerName: string }): Promise<void>;
+  takePendingActions(): Promise<{ actions: PendingAction[] }>;
+  sendReport(o: { target: 'email' | 'whatsapp'; to: string; subject: string; text: string; path: string }): Promise<void>;
+  addListener(event: 'actions', fn: () => void): Promise<PluginListenerHandle>;
+}
+
+export const TimeClock = registerPlugin<TimeClockPlugin>('TimeClock');
+
+let permissionAsked = false;
+
+/** Mirrors the current state to the native widget + "at work" notification. */
+export async function syncNativeState(state: {
+  employerId: string | null;
+  employerName: string;
+  activeStart: number | null;
+  activeEmployerName: string;
+}) {
+  if (!isNative()) return;
+  try {
+    if (state.activeStart && !permissionAsked) {
+      permissionAsked = true;
+      const { LocalNotifications } = await import('@capacitor/local-notifications');
+      const p = await LocalNotifications.checkPermissions();
+      if (p.display !== 'granted') await LocalNotifications.requestPermissions();
+    }
+    await TimeClock.setState(state);
+  } catch (e) {
+    console.warn('native state failed', e);
+  }
+}
+
+/** Removes the notification shown by older versions (before the native one). */
+export async function clearLegacyNotification() {
+  if (!isNative()) return;
+  try {
+    const { LocalNotifications } = await import('@capacitor/local-notifications');
+    await LocalNotifications.cancel({ notifications: [{ id: 1001 }] });
+    await LocalNotifications.removeDeliveredNotificationsById({ ids: [1001] });
+  } catch {
+    /* ignore */
+  }
+}
+
+let running: Promise<void> | null = null;
+
+/** Applies start/stop taps made in the widget or notification while the app was closed. */
+export function applyPendingActions(service: TimeClockService): Promise<void> {
+  if (!isNative()) return Promise.resolve();
+  running ??= (async () => {
+    try {
+      const { actions } = await TimeClock.takePendingActions();
+      for (const a of actions ?? []) {
+        const active = service.activeShift();
+        if (a.type === 'start' && !active && a.employerId && service.employer(a.employerId)) {
+          await service.startShift(a.employerId, a.at);
+        } else if (a.type === 'end' && active && a.at >= active.start) {
+          await service.endShift(active.id, a.at);
+        }
+      }
+    } catch (e) {
+      console.warn('pending actions failed', e);
+    } finally {
+      running = null;
+    }
+  })();
+  return running;
+}
