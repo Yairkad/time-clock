@@ -357,7 +357,14 @@ export class SyncAdapter implements DataAdapter {
     const rows: R[] = [];
     let max: string | null = null;
     for (let from = 0; ; from += PAGE) {
-      let q = this.client!.from(table).select('*').order('server_updated_at').order('id').range(from, from + PAGE - 1);
+      // Only the user's own rows: managers can also read their team's rows (RLS), which must not enter personal data.
+      let q = this.client!
+        .from(table)
+        .select('*')
+        .eq('user_id', this.meta.userId!)
+        .order('server_updated_at')
+        .order('id')
+        .range(from, from + PAGE - 1);
       if (since) q = q.gt('server_updated_at', since);
       const { data, error } = await q;
       if (error) throw error;

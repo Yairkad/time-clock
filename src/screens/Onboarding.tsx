@@ -128,6 +128,9 @@ export function Onboarding() {
             </div>
           </div>
           <button className="btn primary wide" onClick={saveEmployer}>המשך</button>
+          <button className="link" onClick={() => (cloud && !signedIn ? setStep('sync') : void finish())}>
+            דילוג (למשל, מנהל שלא רושם שעות לעצמו)
+          </button>
         </div>
       )}
 
