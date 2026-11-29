@@ -37,12 +37,13 @@ public class TimeClockPlugin extends Plugin {
 
     @PluginMethod
     public void setState(PluginCall call) {
-        Double start = call.getDouble("activeStart");
+        // Epoch ms arrives as a Long, which PluginCall.getDouble() does not accept; read any number.
+        long start = call.getData().optLong("activeStart", 0L);
         TimeClockStore.setState(
             getContext(),
             call.getString("employerId"),
             call.getString("employerName", ""),
-            start == null ? 0L : start.longValue(),
+            start,
             call.getString("activeEmployerName", "")
         );
         TimeClockNative.refreshAll(getContext());
