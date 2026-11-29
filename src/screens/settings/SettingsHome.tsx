@@ -6,14 +6,17 @@ import { Group, Row } from '../../components/SettingsList';
 import { useData, useSync } from '../../data/context';
 import { currentRate, formatMoney } from '../../domain/calc';
 import { download } from '../../export/report';
-import { BusinessesGroup } from './Businesses';
+import { BusinessesGroup, CreateDialog } from './Businesses';
+import type { Mode } from '../../nav';
+import { shareInvite } from '../Team';
 
-export function SettingsHome({ go }: { go: (path: string) => void }) {
+export function SettingsHome({ go, mode, hasPersonal }: { go: (path: string) => void; mode: Mode; hasPersonal: boolean }) {
   const { service } = useData();
   const { status } = useSync();
   const { confirm, toast } = useDialogs();
   const fileRef = useRef<HTMLInputElement>(null);
   const [editTarget, setEditTarget] = useState(false);
+  const [creating, setCreating] = useState(false);
   const settings = service.settings();
   const employers = service.employers();
   const name = settings.profileName || settings.defaultEmployeeName;
@@ -71,6 +74,10 @@ export function SettingsHome({ go }: { go: (path: string) => void }) {
         <span className="srow-chev-wrap">‹</span>
       </button>
 
+      {mode !== 'personal' ? (
+        <ManagementSettings go={go} mode={mode} hasPersonal={hasPersonal} onCreate={() => setCreating(true)} />
+      ) : (
+      <>
       <Group title="מעסיקים ותעריפים">
         {employers.map((e) => (
           <Row
@@ -102,6 +109,8 @@ export function SettingsHome({ go }: { go: (path: string) => void }) {
         <Row icon={Download} color="#0284c7" title="ייצוא גיבוי" sub="קובץ JSON עם כל הנתונים" onClick={exportBackup} />
         <Row icon={Upload} color="#0284c7" title="שחזור מגיבוי" onClick={() => fileRef.current?.click()} />
       </Group>
+      </>
+      )}
 
       <Group title="אודות">
         <Row icon={Info} color="#64748b" title="גרסה" right={<span className="muted">{__APP_VERSION__}</span>} />
@@ -120,7 +129,39 @@ export function SettingsHome({ go }: { go: (path: string) => void }) {
         }}
       />
       {editTarget && <TargetDialog onClose={() => setEditTarget(false)} />}
+      {creating && <CreateDialog admin onClose={() => setCreating(false)} onDone={() => { setCreating(false); go('today'); }} />}
     </div>
+  );
+}
+
+/** Settings for the management roles: only what applies to them. */
+function ManagementSettings({ go, mode, hasPersonal, onCreate }: { go: (p: string) => void; mode: Mode; hasPersonal: boolean; onCreate: () => void }) {
+  const { service } = useData();
+  const { toast } = useDialogs();
+  const b = service.settings().business;
+  return (
+    <>
+      {mode === 'business' && b && (
+        <Group title="העסק">
+          <Row title="שם העסק" right={<span className="muted">{b.name}</span>} />
+          <Row
+            title="קוד הצטרפות לעובדים"
+            right={<span className="muted" dir="ltr">{b.code}</span>}
+            onClick={() => void navigator.clipboard?.writeText(b.code).then(() => toast('הקוד הועתק'))}
+            chevron={false}
+          />
+          <Row title={<span className="accent-text">הזמנת עובד</span>} onClick={() => void shareInvite(b.name, b.code, toast)} chevron={false} />
+        </Group>
+      )}
+      {(!hasPersonal || (mode === 'admin' && !b)) && (
+        <Group title="עוד">
+          {!hasPersonal && (
+            <Row title="רישום שעות לעצמי" sub="מוסיף שעון ויומן אישיים" onClick={() => go('settings/employer/new')} />
+          )}
+          {mode === 'admin' && !b && <Row title="פתיחת עסק משלי" onClick={onCreate} />}
+        </Group>
+      )}
+    </>
   );
 }
 

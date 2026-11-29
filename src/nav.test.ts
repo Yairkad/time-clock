@@ -1,24 +1,34 @@
 import { describe, expect, it } from 'vitest';
 import { defaultSettings } from './data/localAdapter';
-import { navItems } from './nav';
+import { availableModes, modeOfRoute, navItems, resolveMode } from './nav';
 
-const ids = (s: Partial<ReturnType<typeof defaultSettings>>, hasEmployers: boolean) =>
-  navItems({ ...defaultSettings(), ...s }, hasEmployers).map((n) => n.id);
+const modes = (s: Partial<ReturnType<typeof defaultSettings>>, hasEmployers: boolean) =>
+  availableModes({ ...defaultSettings(), ...s }, hasEmployers);
+const biz = { id: 'b', name: 'x', code: 'c' };
 
-describe('navigation by role', () => {
-  it('regular user: personal screens', () => {
-    expect(ids({}, true)).toEqual(['home', 'journal', 'stats', 'settings']);
+describe('roles', () => {
+  it('regular user: personal only', () => expect(modes({}, true)).toEqual(['personal']));
+  it('new user with nothing yet: personal', () => expect(modes({}, false)).toEqual(['personal']));
+  it('admin only', () => expect(modes({ isAdmin: true }, false)).toEqual(['admin']));
+  it('admin who also manages a business and records hours', () =>
+    expect(modes({ isAdmin: true, business: biz }, true)).toEqual(['admin', 'business', 'personal']));
+  it('business manager without own hours', () => expect(modes({ business: biz }, false)).toEqual(['business']));
+  it('keeps the chosen mode only while available', () => {
+    expect(resolveMode('business', ['admin', 'business'])).toBe('business');
+    expect(resolveMode('business', ['admin'])).toBe('admin');
+    expect(resolveMode(null, ['personal'])).toBe('personal');
   });
-  it('system admin without own hours: management only', () => {
-    expect(ids({ isAdmin: true }, false)).toEqual(['admin', 'settings']);
+});
+
+describe('navigation', () => {
+  it('each mode has its own screens', () => {
+    expect(navItems('admin').map((n) => n.id)).toEqual(['dash', 'businesses', 'users', 'settings']);
+    expect(navItems('business').map((n) => n.id)).toEqual(['today', 'approvals', 'team', 'reports', 'settings']);
+    expect(navItems('personal').map((n) => n.id)).toEqual(['home', 'journal', 'stats', 'settings']);
   });
-  it('system admin who also records hours', () => {
-    expect(ids({ isAdmin: true }, true)).toEqual(['home', 'journal', 'admin', 'stats', 'settings']);
-  });
-  it('business manager without own hours', () => {
-    expect(ids({ business: { id: 'b', name: 'x', code: 'c' } }, false)).toEqual(['team', 'settings']);
-  });
-  it('new user with nothing yet keeps the personal screens', () => {
-    expect(ids({}, false)).toEqual(['home', 'journal', 'stats', 'settings']);
+  it('routes map back to their mode', () => {
+    expect(modeOfRoute('team')).toBe('business');
+    expect(modeOfRoute('audit')).toBe('admin');
+    expect(modeOfRoute('settings')).toBeNull();
   });
 });

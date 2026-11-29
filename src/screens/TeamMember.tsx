@@ -251,7 +251,7 @@ export function TeamMember({ userId, onBack }: { userId: string; onBack: () => v
   );
 }
 
-function ReviewDialog({ shift, onClose, onApprove, onReject, onEdit }: {
+export function ReviewDialog({ shift, onClose, onApprove, onReject, onEdit }: {
   shift: TeamShift;
   onClose: () => void;
   onApprove: () => void;

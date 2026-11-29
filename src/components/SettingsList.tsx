@@ -1,10 +1,15 @@
 import { ChevronLeft, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 
-export function Group({ title, children }: { title?: string; children: ReactNode }) {
+export function Group({ title, action, children }: { title?: string; action?: { label: string; onClick: () => void }; children: ReactNode }) {
   return (
     <div className="sgroup">
-      {title && <div className="sgroup-title">{title}</div>}
+      {(title || action) && (
+        <div className="sgroup-title">
+          {title}
+          {action && <button className="link-btn" onClick={action.onClick}>{action.label} ›</button>}
+        </div>
+      )}
       <div className="sgroup-body">{children}</div>
     </div>
   );

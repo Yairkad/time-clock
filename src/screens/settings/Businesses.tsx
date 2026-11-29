@@ -1,4 +1,4 @@
-import { Building2, Hourglass, LogIn, Plus, ShieldCheck, Users } from 'lucide-react';
+import { Building2, Hourglass, LogIn, Plus, Users } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Modal, useDialogs } from '../../components/Dialogs';
 import { Group, Row } from '../../components/SettingsList';
@@ -71,7 +71,6 @@ export function BusinessesGroup({ go }: { go: (path: string) => void }) {
           <Row icon={LogIn} title={<span className="accent-text">הצטרפות לעסק בקוד</span>} onClick={() => setDialog('join')} chevron={false} />
         </>
       )}
-      {admin && <Row icon={ShieldCheck} color="#7c3aed" title="ניהול מערכת" sub="אישור בקשות לפתיחת עסק" onClick={() => go('settings/admin')} />}
       {dialog === 'create' && (
         <CreateDialog
           admin={admin}
@@ -88,7 +87,7 @@ export function BusinessesGroup({ go }: { go: (path: string) => void }) {
   );
 }
 
-function CreateDialog({ admin, onClose, onDone }: { admin: boolean; onClose: () => void; onDone: () => void }) {
+export function CreateDialog({ admin, onClose, onDone }: { admin: boolean; onClose: () => void; onDone: () => void }) {
   const { service } = useData();
   const team = useTeam()!;
   const { toast } = useDialogs();

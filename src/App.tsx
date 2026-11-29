@@ -12,30 +12,34 @@ import { Journal } from './screens/Journal';
 import { Settings } from './screens/Settings';
 import { Stats } from './screens/Stats';
 import { Onboarding } from './screens/Onboarding';
-import { AdminScreen } from './screens/settings/AdminScreen';
-import { navItems } from './nav';
+import { AdminAudit, AdminBusinesses, AdminDashboard, AdminUsers } from './screens/Admin';
+import { BizApprovals, BizReports, BizToday } from './screens/Business';
+import { RoleSwitch } from './components/RoleSwitch';
+import { ALL_ROUTES, availableModes, modeOfRoute, navItems, resolveMode, type Mode } from './nav';
 import { Sidebar } from './components/Sidebar';
 import { useDesktop } from './useDesktop';
 import { Team } from './screens/Team';
 import { businessSetting } from './data/team';
 
-type Tab = 'home' | 'journal' | 'team' | 'admin' | 'stats' | 'settings';
-
 /** Full route, e.g. "settings/employer/<id>"; the first segment is the tab. */
 const fromHash = (): string => {
   const h = decodeURIComponent(location.hash.slice(1));
-  const root = h.split('/')[0];
-  return ['home', 'journal', 'team', 'admin', 'stats', 'settings'].includes(root) ? h : 'home';
+  const root = h.split(/[/?]/)[0];
+  return ALL_ROUTES.includes(root) ? h : '';
 };
+const MODE_KEY = 'tc-mode';
 
 export function App() {
   const { service } = useData();
   const { toast } = useDialogs();
   const desktop = useDesktop();
-  const nav = navItems(service.settings(), service.employers().length > 0);
+  const modes = availableModes(service.settings(), service.employers().length > 0);
+  const [preferred, setPreferred] = useState<string | null>(() => localStorage.getItem(MODE_KEY));
+  const mode = resolveMode(preferred, modes);
+  const nav = navItems(mode);
   const [onboarding] = useState(() => service.employers().length === 0 && !service.settings().onboarded);
   const [route, setRoute] = useState<string>(fromHash);
-  const tab = route.split('/')[0] as Tab;
+  const tab = route.split(/[/?]/)[0];
   const employers = service.employers();
   const activeId = service.employer(service.settings().activeEmployerId)?.id ?? employers[0]?.id ?? '';
   const active = service.activeShift();
@@ -124,12 +128,24 @@ export function App() {
       .catch(() => {});
   }, [team, syncStatus.state, service]);
 
-  // A screen that isn't available in this layout (e.g. "ראשי" for the admin) → first available one.
+  const choose = (m: Mode) => {
+    localStorage.setItem(MODE_KEY, m);
+    setPreferred(m);
+  };
+  const switchMode = (m: Mode) => {
+    choose(m);
+    go(navItems(m)[0].id);
+  };
+
+  // A route of another role (e.g. a notification opening "team/…") switches to that role;
+  // a screen that isn't available in this role → its first screen.
   useEffect(() => {
-    const root = route.split('/')[0];
-    if (root === 'settings' || root === 'stats' && nav.some((n) => n.id === 'stats')) return;
+    const root = route.split(/[/?]/)[0];
+    const owner = modeOfRoute(root);
+    if (owner && owner !== mode && modes.includes(owner)) return choose(owner);
+    if (root === 'settings' || root === 'audit' && mode === 'admin' || root === 'stats' && mode === 'personal') return;
     if (!nav.some((n) => n.id === root)) go(nav[0].id);
-  }, [route, nav.map((n) => n.id).join()]);
+  }, [route, mode, modes.join()]);
 
   // Apply start/stop taps from the widget / notification (on launch, resume, or live).
   useEffect(() => {
@@ -206,19 +222,33 @@ export function App() {
 
   const screen = (
     <>
-      {tab === 'home' && <Home goEmployers={() => go('settings/employer/new')} goStats={() => go('stats')} goTeam={() => go('team')} goJournal={() => go('journal')} />}
+      {mode === 'personal' && tab === 'home' && <Home goEmployers={() => go('settings/employer/new')} goStats={() => go('stats')} goTeam={() => go('team')} goJournal={() => go('journal')} />}
       {tab === 'stats' && <Stats onBack={() => history.length > 1 ? history.back() : go('home')} />}
-      {tab === 'journal' && <Journal />}
-      {tab === 'settings' && <Settings path={route} go={go} />}
-      {tab === 'team' && <Team path={route} go={go} />}
-      {tab === 'admin' && <AdminScreen />}
+      {mode === 'personal' && tab === 'journal' && <Journal />}
+      {tab === 'settings' && <Settings path={route} go={go} mode={mode} hasPersonal={modes.includes('personal')} />}
+      {mode === 'business' && (
+        <>
+          {tab === 'today' && <BizToday go={go} />}
+          {tab === 'approvals' && <BizApprovals />}
+          {tab === 'team' && <Team path={route} go={go} />}
+          {tab === 'reports' && <BizReports />}
+        </>
+      )}
+      {mode === 'admin' && (
+        <>
+          {tab === 'dash' && <AdminDashboard go={go} />}
+          {tab === 'businesses' && <AdminBusinesses path={route} go={go} />}
+          {tab === 'users' && <AdminUsers path={route} go={go} />}
+          {tab === 'audit' && <AdminAudit go={go} />}
+        </>
+      )}
     </>
   );
 
   if (desktop) {
     return (
       <div className="app desk">
-        <Sidebar tab={tab} go={go} activeId={activeId} onEmployer={(id) => void service.updateSettings({ activeEmployerId: id })} />
+        <Sidebar tab={tab} go={go} items={nav} mode={mode} modes={modes} onSwitch={switchMode} activeId={activeId} onEmployer={(id) => void service.updateSettings({ activeEmployerId: id })} />
         <main className="content desk-main">{screen}</main>
         {update && <UpdateDialog info={update} onClose={() => setUpdate(null)} />}
       </div>
@@ -231,7 +261,8 @@ export function App() {
         <div className="brand">
           שעון נוכחות <SyncBadge onClick={() => go('settings/profile')} />
         </div>
-        {employers.length > 0 && (
+        <RoleSwitch mode={mode} modes={modes} onSwitch={switchMode} variant="top" />
+        {mode === 'personal' && employers.length > 0 && (
           <div className="employer-pick">
           <span className="emp-dot-head" style={{ background: service.colorOf(currentEmployer) }} />
           <select
@@ -252,7 +283,7 @@ export function App() {
 
       <nav className="tabs">
         {nav.filter((t) => !t.deskOnly).map((t) => (
-          <button key={t.id} className={tab === t.id ? 'on' : ''} onClick={() => go(t.id)}>
+          <button key={t.id} className={tab === t.id || (tab === 'audit' && t.id === 'dash') ? 'on' : ''} onClick={() => go(t.id)}>
             <t.Icon className="tab-icon" size={22} strokeWidth={t.id === tab ? 2.4 : 1.8} />
             <span>{t.label}</span>
           </button>

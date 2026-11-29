@@ -1,3 +1,4 @@
+import { clearScreenCache } from '../../data/useCached';
 import { Cloud, KeyRound, LogOut, RefreshCw, User } from 'lucide-react';
 import { useState } from 'react';
 import { Avatar } from '../../components/Avatar';
@@ -34,6 +35,8 @@ export function ProfileScreen({ onBack }: { onBack: () => void }) {
     });
     if (!ok || !sync) return;
     await sync.signOut(true);
+    clearScreenCache();
+    localStorage.removeItem('tc-mode');
     toast('התנתקת');
   };
 

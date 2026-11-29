@@ -232,6 +232,33 @@ export class TeamService {
     return (data ?? []).map((r) => toTeamShift(r as ShiftRowT));
   }
 
+  /** All changes waiting for the manager, oldest first. */
+  async pendingShifts(businessId: string): Promise<TeamShift[]> {
+    const { data, error } = await this.db
+      .from('shifts')
+      .select('id,user_id,start_ms,end_ms,rate,deleted,approval,manager_edited,pending_prev,note')
+      .eq('business_id', businessId)
+      .eq('approval', 'pending')
+      .order('start_ms', { ascending: true })
+      .limit(500);
+    if (error) throw teamError(error);
+    return (data ?? []).map((r) => toTeamShift(r as ShiftRowT));
+  }
+
+  /** Every employee's entries in a range (for reports). */
+  async periodShifts(businessId: string, fromMs: number, toMs: number): Promise<TeamShift[]> {
+    const { data, error } = await this.db
+      .from('shifts')
+      .select('id,user_id,start_ms,end_ms,rate,approval')
+      .eq('business_id', businessId)
+      .eq('deleted', false)
+      .gte('start_ms', fromMs)
+      .lt('start_ms', toMs)
+      .limit(20000);
+    if (error) throw teamError(error);
+    return (data ?? []).map((r) => toTeamShift(r as ShiftRowT));
+  }
+
   /** Pending changes per employee. */
   async pendingCounts(businessId: string): Promise<Record<string, number>> {
     const { data, error } = await this.db.from('shifts').select('user_id').eq('business_id', businessId).eq('approval', 'pending').limit(2000);
@@ -401,15 +428,34 @@ export class TeamService {
   }
 
   /** Live updates for the team screen. */
+  /** One realtime channel per business, shared by every screen that listens. */
+  private channels = new Map<string, { ch: RealtimeChannel; listeners: Set<() => void> }>();
+
   subscribe(businessId: string, onChange: () => void): () => void {
     const client = this.sync.client;
     if (!client) return () => {};
-    const ch: RealtimeChannel = client
-      .channel('team-' + businessId)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'shifts', filter: `business_id=eq.${businessId}` }, onChange)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'business_members', filter: `business_id=eq.${businessId}` }, onChange)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'month_approvals', filter: `business_id=eq.${businessId}` }, onChange)
-      .subscribe();
-    return () => void client.removeChannel(ch);
+    let entry = this.channels.get(businessId);
+    if (!entry) {
+      const listeners = new Set<() => void>();
+      const fire = () => listeners.forEach((l) => l());
+      const ch: RealtimeChannel = client
+        .channel('team-' + businessId)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'shifts', filter: `business_id=eq.${businessId}` }, fire)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'business_members', filter: `business_id=eq.${businessId}` }, fire)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'month_approvals', filter: `business_id=eq.${businessId}` }, fire)
+        .subscribe();
+      entry = { ch, listeners };
+      this.channels.set(businessId, entry);
+    }
+    entry.listeners.add(onChange);
+    return () => {
+      const e = this.channels.get(businessId);
+      if (!e) return;
+      e.listeners.delete(onChange);
+      if (e.listeners.size === 0) {
+        this.channels.delete(businessId);
+        void client.removeChannel(e.ch);
+      }
+    };
   }
 }
