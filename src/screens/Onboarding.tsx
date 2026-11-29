@@ -1,62 +1,124 @@
-import { ArrowLeft, Check } from 'lucide-react';
+import { ArrowLeft, Briefcase, Building2, User } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useDialogs } from '../components/Dialogs';
 import { SyncPanel } from '../components/SyncPanel';
-import { useData, useSync } from '../data/context';
-import { EMPLOYER_COLORS } from '../data/service';
+import { useData, useSync, useTeam } from '../data/context';
 
-type Step = 'welcome' | 'name' | 'employer' | 'sync' | 'login';
+type Role = 'self' | 'employee' | 'manager';
+type Step = 'welcome' | 'role' | 'name' | 'account' | 'rate' | 'join' | 'business' | 'sync' | 'login';
 
-/** First-run flow: name → first employer → optional account. "Login" path restores an existing account. */
+/**
+ * First-run flow by how the app will be used:
+ * - self: name → (optional) rate → "העבודה שלי" is created → optional account
+ * - employee: name → account → join code (the employer comes from the business)
+ * - manager: name → account → business (request, or open directly for the admin)
+ */
 export function Onboarding() {
   const { service } = useData();
   const { status } = useSync();
+  const team = useTeam();
   const { toast } = useDialogs();
   const [step, setStep] = useState<Step>('welcome');
+  const [role, setRole] = useState<Role>('self');
   const [name, setName] = useState(service.settings().profileName);
-  const [empName, setEmpName] = useState('');
   const [rate, setRate] = useState('');
-  const [color, setColor] = useState(EMPLOYER_COLORS[0]);
+  const [code, setCode] = useState('');
+  const [bizName, setBizName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
   const cloud = status.state !== 'disabled';
   const signedIn = cloud && status.state !== 'signed-out';
   const hasEmployers = service.employers().length > 0;
 
-  const finish = () => service.updateSettings({ onboarded: true });
-  const fileRef = useRef<HTMLInputElement>(null);
+  const finish = () => service.updateSettings({ onboarded: true, role });
+
+  // Signing in to an existing account that already has data completes onboarding.
+  useEffect(() => {
+    if (step === 'login' && signedIn && (hasEmployers || service.settings().business)) void service.updateSettings({ onboarded: true });
+  }, [step, signedIn, hasEmployers, service]);
+
+  // After creating the account in the employee/manager paths, continue automatically.
+  useEffect(() => {
+    if (step === 'account' && signedIn) setStep(role === 'employee' ? 'join' : 'business');
+  }, [step, signedIn, role]);
 
   const restore = async (file: File) => {
     try {
       await service.importBackup(JSON.parse(await file.text()));
-      await finish();
+      await service.updateSettings({ onboarded: true });
       toast('הנתונים שוחזרו');
     } catch (e) {
       toast(e instanceof SyntaxError ? 'הקובץ אינו JSON תקין' : (e as Error).message, 'error');
     }
   };
 
-  // Signing in to an existing account that already has employers completes onboarding.
-  useEffect(() => {
-    if (step === 'login' && signedIn && hasEmployers) void finish();
-  }, [step, signedIn, hasEmployers]);
+  const pickRole = (r: Role) => {
+    setRole(r);
+    setStep('name');
+  };
 
   const saveName = async () => {
+    if (role !== 'self' && !name.trim()) return toast('יש להזין שם — הוא יוצג למעסיק / לעובדים', 'error');
     await service.updateSettings({ profileName: name.trim() });
-    setStep('employer');
+    if (role === 'self') setStep('rate');
+    else if (!cloud) toast('הסנכרון לענן לא מוגדר — לא ניתן להתחבר', 'error');
+    else setStep(signedIn ? (role === 'employee' ? 'join' : 'business') : 'account');
   };
 
-  const saveEmployer = async () => {
-    const r = Number(rate);
-    if (!empName.trim()) return toast('יש להזין שם מעסיק', 'error');
-    if (!rate || !(r >= 0)) return toast('יש להזין תעריף שעתי', 'error');
-    await service.addEmployer({ name: empName, rate: r, color });
-    if (cloud && !signedIn) setStep('sync');
-    else await finish();
+  const run = async (fn: () => Promise<void>) => {
+    setBusy(true);
+    try {
+      await fn();
+    } catch (e) {
+      toast((e as Error).message, 'error');
+    } finally {
+      setBusy(false);
+    }
   };
 
-  const dots = (i: number) => (
+  const saveSelf = () =>
+    run(async () => {
+      const r = rate ? Number(rate) : 0;
+      if (!(r >= 0)) throw new Error('תעריף לא תקין');
+      const e = await service.addEmployer({ name: 'העבודה שלי', rate: r });
+      await service.updateSettings({ activeEmployerId: e.id });
+      if (cloud && !signedIn) setStep('sync');
+      else await finish();
+    });
+
+  const join = () =>
+    run(async () => {
+      if (!team) throw new Error('הסנכרון לענן לא מוגדר');
+      if (!code.trim()) throw new Error('יש להזין קוד הצטרפות');
+      const b = await team.joinBusiness(code, name.trim());
+      const r = rate ? Number(rate) : 0;
+      const e = service.employers().find((x) => x.businessId === b.id) ?? (await service.addEmployer({ name: b.name, rate: r, businessId: b.id }));
+      await service.updateSettings({ activeEmployerId: e.id });
+      toast(`הצטרפת ל"${b.name}"`);
+      await finish();
+    });
+
+  const openBusiness = () =>
+    run(async () => {
+      if (!team) throw new Error('הסנכרון לענן לא מוגדר');
+      if (!bizName.trim()) throw new Error('יש להזין שם עסק');
+      if (await team.isAdmin()) {
+        const b = await team.createBusiness(bizName);
+        await service.updateSettings({ business: { id: b.id, name: b.name, code: b.join_code } });
+        toast('העסק נפתח');
+      } else {
+        await team.requestBusiness(bizName, name.trim());
+        toast('הבקשה לפתיחת העסק נשלחה לאישור');
+      }
+      await finish();
+    });
+
+  const total = role === 'self' ? 2 : 3;
+  const index: Partial<Record<Step, number>> = { name: 0, rate: 1, account: 1, sync: 1, join: 2, business: 2 };
+  const dots = (
     <div className="ob-dots">
-      {[0, 1, 2].map((k) => (
-        <span key={k} className={k === i ? 'on' : ''} />
+      {Array.from({ length: total }, (_, k) => (
+        <span key={k} className={k === (index[step] ?? 0) ? 'on' : ''} />
       ))}
     </div>
   );
@@ -67,8 +129,8 @@ export function Onboarding() {
         <div className="ob-step ob-welcome">
           <img src="icon.svg" alt="" className="ob-logo" />
           <h1>שעון נוכחות</h1>
-          <p className="muted">רישום שעות עבודה פשוט, לכמה מעסיקים, עם חישוב שכר ודוחות.</p>
-          <button className="btn primary wide" onClick={() => setStep('name')}>
+          <p className="muted">רישום שעות עבודה פשוט, חישוב שכר ודוחות — לעובדים ולמנהלים.</p>
+          <button className="btn primary wide" onClick={() => setStep('role')}>
             בואו נתחיל <ArrowLeft size={18} />
           </button>
           {cloud && (
@@ -91,52 +153,89 @@ export function Onboarding() {
         </div>
       )}
 
-      {step === 'name' && (
+      {step === 'role' && (
         <div className="ob-step">
-          {dots(0)}
-          <h2>איך קוראים לך?</h2>
-          <p className="muted">השם יופיע כ"עובד" בדוחות שתפיק.</p>
-          <input className="ob-input" value={name} onChange={(e) => setName(e.target.value)} placeholder="שם מלא" autoFocus />
-          <button className="btn primary wide" onClick={saveName}>המשך</button>
-          <button className="link" onClick={() => setStep('employer')}>דילוג</button>
+          <h2>איך תשתמש באפליקציה?</h2>
+          <p className="muted">אפשר להוסיף עוד אפשרויות בהמשך, בהגדרות.</p>
+          <button className="role-card" onClick={() => pickRole('self')}>
+            <span className="role-icon"><User size={22} /></span>
+            <span><b>רושם שעות לעצמי</b><small>עצמאי, פרילנסר, או סתם מעקב אישי</small></span>
+          </button>
+          {cloud && (
+            <button className="role-card" onClick={() => pickRole('employee')}>
+              <span className="role-icon"><Briefcase size={22} /></span>
+              <span><b>עובד בעסק</b><small>קיבלתי קוד הצטרפות מהמעסיק</small></span>
+            </button>
+          )}
+          {cloud && (
+            <button className="role-card" onClick={() => pickRole('manager')}>
+              <span className="role-icon"><Building2 size={22} /></span>
+              <span><b>מנהל עסק</b><small>רוצה לראות ולנהל את השעות של העובדים</small></span>
+            </button>
+          )}
+          <button className="link" onClick={() => setStep('welcome')}>חזרה</button>
         </div>
       )}
 
-      {step === 'employer' && (
+      {step === 'name' && (
         <div className="ob-step">
-          {dots(1)}
-          <h2>איפה אתה עובד?</h2>
-          <p className="muted">אפשר להוסיף עוד מעסיקים בהמשך, בהגדרות.</p>
-          <div className="form">
-            <label>
-              שם המעסיק / העסק
-              <input value={empName} onChange={(e) => setEmpName(e.target.value)} autoFocus />
-            </label>
-            <label>
-              תעריף שעתי (₪)
-              <input type="number" inputMode="decimal" min="0" step="0.01" value={rate} onChange={(e) => setRate(e.target.value)} />
-            </label>
-            <div>
-              <div className="field-label">צבע</div>
-              <div className="swatches">
-                {EMPLOYER_COLORS.slice(0, 6).map((c) => (
-                  <button key={c} className={`swatch-btn ${c === color ? 'on' : ''}`} style={{ background: c }} aria-label={c} onClick={() => setColor(c)}>
-                    {c === color && <Check size={16} color="#fff" />}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-          <button className="btn primary wide" onClick={saveEmployer}>המשך</button>
-          <button className="link" onClick={() => (cloud && !signedIn ? setStep('sync') : void finish())}>
-            דילוג (למשל, מנהל שלא רושם שעות לעצמו)
-          </button>
+          {dots}
+          <h2>איך קוראים לך?</h2>
+          <p className="muted">
+            {role === 'self' ? 'השם יופיע בדוחות שתפיק.' : role === 'employee' ? 'השם יוצג למעסיק שלך.' : 'השם יוצג לעובדים שלך.'}
+          </p>
+          <input className="ob-input" value={name} onChange={(e) => setName(e.target.value)} placeholder="שם מלא" autoFocus />
+          <button className="btn primary wide" onClick={saveName}>המשך</button>
+          <button className="link" onClick={() => setStep('role')}>חזרה</button>
+        </div>
+      )}
+
+      {step === 'rate' && (
+        <div className="ob-step">
+          {dots}
+          <h2>כמה אתה מרוויח לשעה?</h2>
+          <p className="muted">אופציונלי — לחישוב שכר. אפשר לשנות בכל זמן, וגם להוסיף עבודות נוספות בהגדרות.</p>
+          <input className="ob-input" type="number" inputMode="decimal" min="0" step="0.01" value={rate} onChange={(e) => setRate(e.target.value)} placeholder="₪ לשעה (לא חובה)" />
+          <button className="btn primary wide" disabled={busy} onClick={saveSelf}>המשך</button>
+        </div>
+      )}
+
+      {step === 'account' && (
+        <div className="ob-step">
+          {dots}
+          <h2>{role === 'employee' ? 'חשבון לסנכרון עם המעסיק' : 'חשבון מנהל'}</h2>
+          <p className="muted">
+            {role === 'employee' ? 'החשבון מחבר אותך לעסק, כך שהמעסיק יראה את השעות שתרשום.' : 'החשבון מאפשר לראות את העובדים מכל מכשיר.'}
+          </p>
+          <div className="card"><SyncPanel /></div>
+          <button className="link" onClick={() => setStep('name')}>חזרה</button>
+        </div>
+      )}
+
+      {step === 'join' && (
+        <div className="ob-step">
+          {dots}
+          <h2>קוד הצטרפות</h2>
+          <p className="muted">הזן את הקוד שקיבלת מהמעסיק. המעסיק יראה רק את השעות שתרשום אצלו.</p>
+          <input className="ob-input code-input" dir="ltr" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="ABC-1234" autoFocus />
+          <input className="ob-input" type="number" inputMode="decimal" min="0" step="0.01" value={rate} onChange={(e) => setRate(e.target.value)} placeholder="תעריף לשעה (אם המעסיק לא קבע)" />
+          <button className="btn primary wide" disabled={busy} onClick={join}>{busy ? '…' : 'הצטרפות'}</button>
+        </div>
+      )}
+
+      {step === 'business' && (
+        <div className="ob-step">
+          {dots}
+          <h2>שם העסק</h2>
+          <p className="muted">פתיחת עסק מאושרת ע״י מנהל המערכת. לאחר האישור תקבל קוד הצטרפות לשלוח לעובדים.</p>
+          <input className="ob-input" value={bizName} onChange={(e) => setBizName(e.target.value)} placeholder="למשל: קפה הפינה" autoFocus />
+          <button className="btn primary wide" disabled={busy} onClick={openBusiness}>{busy ? '…' : 'המשך'}</button>
         </div>
       )}
 
       {step === 'sync' && (
         <div className="ob-step">
-          {dots(2)}
+          {dots}
           <h2>לסנכרן בין מכשירים?</h2>
           <p className="muted">חשבון מאפשר לראות את אותן שעות בטלפון ובמחשב, ומגבה אותן בענן. אפשר גם אחר כך, בהגדרות.</p>
           <div className="card">{signedIn ? <p>מחובר ✓</p> : <SyncPanel />}</div>
@@ -150,12 +249,12 @@ export function Onboarding() {
         <div className="ob-step">
           <h2>התחברות</h2>
           <p className="muted">הנתונים מהחשבון ייטענו למכשיר הזה.</p>
-          <div className="card">
-            <SyncPanel />
-          </div>
-          {signedIn && !hasEmployers && <p className="muted">מחובר — אין עדיין מעסיקים בחשבון.</p>}
-          {signedIn && !hasEmployers ? (
-            <button className="btn primary wide" onClick={() => setStep('name')}>המשך להגדרה</button>
+          <div className="card"><SyncPanel /></div>
+          {signedIn && !hasEmployers && !service.settings().business ? (
+            <>
+              <p className="muted">מחובר — עוד אין נתונים בחשבון.</p>
+              <button className="btn primary wide" onClick={() => setStep('role')}>המשך להגדרה</button>
+            </>
           ) : (
             <button className="link" onClick={() => setStep('welcome')}>חזרה</button>
           )}

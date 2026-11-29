@@ -12,7 +12,7 @@ import {
   todayPeriod, toTimeStr, totals, wage,
 } from '../domain/calc';
 
-export function Home({ goEmployers, goStats }: { goEmployers: () => void; goStats: () => void }) {
+export function Home({ goEmployers, goStats, goTeam }: { goEmployers: () => void; goStats: () => void; goTeam: () => void }) {
   const { service } = useData();
   const { toast, confirm } = useDialogs();
   const employer = useActiveEmployer();
@@ -21,11 +21,32 @@ export function Home({ goEmployers, goStats }: { goEmployers: () => void; goStat
   const [busy, setBusy] = useState(false);
 
   if (!employer) {
+    const st = service.settings();
+    // Managers who don't log hours for themselves.
+    if (st.business) {
+      return (
+        <div className="empty">
+          <h2>{st.business.name}</h2>
+          <p>את העובדים, השעות והאישורים מנהלים בלשונית "צוות".</p>
+          <button className="btn primary" onClick={goTeam}>לצוות</button>
+          <p className="muted small-text">רוצה לרשום גם שעות לעצמך? <button className="link" onClick={goEmployers}>הוספת עבודה</button></p>
+        </div>
+      );
+    }
+    if (st.role === 'manager') {
+      return (
+        <div className="empty">
+          <h2>הבקשה לפתיחת העסק נשלחה</h2>
+          <p>לאחר אישור מנהל המערכת תופיע כאן לשונית "צוות" וקוד הצטרפות לעובדים.</p>
+          <p className="muted small-text">מצב הבקשה מופיע בהגדרות ← עסקים וצוות.</p>
+        </div>
+      );
+    }
     return (
       <div className="empty">
-        <h2>אין מעסיקים</h2>
-        <p>כדי להתחיל, יש להוסיף מעסיק.</p>
-        <button className="btn primary" onClick={goEmployers}>הוספת מעסיק</button>
+        <h2>אין עבודות עדיין</h2>
+        <p>כדי להתחיל, יש להוסיף עבודה או מעסיק.</p>
+        <button className="btn primary" onClick={goEmployers}>הוספה</button>
       </div>
     );
   }

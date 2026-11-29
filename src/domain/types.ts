@@ -54,6 +54,8 @@ export interface Settings {
   dailyTargetHours: number;
   /** Onboarding finished (or skipped). */
   onboarded: boolean;
+  /** How the user said they use the app (onboarding). */
+  role?: 'self' | 'employee' | 'manager';
   /** The business this user owns (manager mode), cached for the Team tab. */
   business?: { id: string; name: string; code: string } | null;
   /** Months approved (locked) by managers, as "businessId:YYYY-MM". */

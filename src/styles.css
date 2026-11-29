@@ -437,3 +437,8 @@ input:disabled { opacity: .6; }
 .review-diff hr { border: 0; border-top: 1px solid var(--border); margin: 14px 0 6px; }
 .count-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 99px; background: #d97706; color: #fff; font-size: .72rem; font-weight: 800; margin-inline-end: 6px; }
 .req-actions { display: flex; gap: 6px; }
+.role-card { display: flex; align-items: center; gap: 14px; width: 100%; padding: 16px; border: 1px solid var(--border); border-radius: 14px; background: var(--card); color: var(--text); font: inherit; text-align: start; cursor: pointer; }
+.role-card:hover { border-color: var(--accent); }
+.role-card b { display: block; font-size: 1.05rem; }
+.role-card small { color: var(--muted); }
+.role-icon { width: 44px; height: 44px; border-radius: 12px; background: var(--accent-soft); color: var(--accent-fg); display: flex; align-items: center; justify-content: center; flex: none; }

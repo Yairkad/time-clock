@@ -202,7 +202,7 @@ export function App() {
       </nav>
 
       <main className="content">
-        {tab === 'home' && <Home goEmployers={() => go('settings/employer/new')} goStats={() => go('stats')} />}
+        {tab === 'home' && <Home goEmployers={() => go('settings/employer/new')} goStats={() => go('stats')} goTeam={() => go('team')} />}
         {tab === 'stats' && <Stats onBack={() => history.length > 1 ? history.back() : go('home')} />}
         {tab === 'journal' && <Journal />}
         {tab === 'settings' && <Settings path={route} go={go} />}
