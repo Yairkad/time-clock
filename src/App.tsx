@@ -2,7 +2,7 @@ import { CalendarDays, Clock, Settings as SettingsIcon, Users } from 'lucide-rea
 import { useEffect, useState } from 'react';
 import { SyncBadge } from './components/SyncPanel';
 import { useDialogs } from './components/Dialogs';
-import { useData } from './data/context';
+import { useData, useSync, useTeam } from './data/context';
 import { applyPendingActions, clearLegacyNotification, syncNativeState, TimeClock } from './native/timeclock';
 import { isNative } from './native/platform';
 import { UpdateDialog } from './components/UpdateDialog';
@@ -53,6 +53,23 @@ export function App() {
       activeEmployerName,
     });
   }, [currentEmployer?.id, currentEmployer?.name, currentEmployer?.color, active?.id, active?.start, activeEmployerName]);
+
+  // Employee side of manager mode: refresh months the manager approved (locked).
+  const team = useTeam();
+  const { status: syncStatus } = useSync();
+  useEffect(() => {
+    if (!team || syncStatus.state === 'signed-out' || syncStatus.state === 'disabled') return;
+    if (!service.employers().some((e) => e.businessId)) return;
+    const refresh = () =>
+      void team.myLockedMonths().then((m) => {
+        const cur = service.settings().lockedMonths ?? [];
+        if (m.join() !== cur.join()) void service.updateSettings({ lockedMonths: m });
+      });
+    refresh();
+    const onVis = () => document.visibilityState === 'visible' && refresh();
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, [team, syncStatus.state, syncStatus.lastSyncAt, service]);
 
   // Apply start/stop taps from the widget / notification (on launch, resume, or live).
   useEffect(() => {
@@ -166,7 +183,7 @@ export function App() {
         {tab === 'stats' && <Stats onBack={() => history.length > 1 ? history.back() : go('home')} />}
         {tab === 'journal' && <Journal />}
         {tab === 'settings' && <Settings path={route} go={go} />}
-        {tab === 'team' && <Team />}
+        {tab === 'team' && <Team path={route} go={go} />}
       </main>
       {update && <UpdateDialog info={update} onClose={() => setUpdate(null)} />}
     </div>

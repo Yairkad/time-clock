@@ -34,12 +34,13 @@ const CURSOR_OVERLAP_MS = 10_000;
 // ---- Row mapping ----
 type EmployerRow = {
   id: string; user_id?: string; name: string; employee_name: string; rates: Employer['rates'];
-  contact_email?: string | null; contact_phone?: string | null; color?: string | null; business_id?: string | null;
+  contact_email?: string | null; contact_phone?: string | null; color?: string | null; business_id?: string | null; rates_locked?: boolean;
   created_at: number; updated_at: number; deleted: boolean; server_updated_at?: string;
 };
 type ShiftRow = {
   id: string; user_id?: string; employer_id: string; start_ms: number; end_ms: number | null; rate: number;
   note: string | null; created_at: number; updated_at: number; deleted: boolean; server_updated_at?: string;
+  approval?: 'approved' | 'pending'; manager_edited?: boolean;
 };
 
 const employerToRow = (e: Employer, userId: string): EmployerRow => ({
@@ -52,6 +53,7 @@ const rowToEmployer = (r: EmployerRow): Employer => ({
   id: r.id, name: r.name, employeeName: r.employee_name, rates: r.rates ?? [],
   contactEmail: r.contact_email ?? undefined, contactPhone: r.contact_phone ?? undefined, color: r.color ?? undefined,
   businessId: r.business_id ?? undefined,
+  ratesLocked: r.rates_locked ?? false,
   createdAt: Number(r.created_at), updatedAt: Number(r.updated_at), deleted: r.deleted,
 });
 const shiftToRow = (s: Shift, userId: string): ShiftRow => ({
@@ -62,6 +64,7 @@ const rowToShift = (r: ShiftRow): Shift => ({
   id: r.id, employerId: r.employer_id, start: Number(r.start_ms), end: r.end_ms === null ? null : Number(r.end_ms),
   rate: Number(r.rate), note: r.note ?? undefined,
   createdAt: Number(r.created_at), updatedAt: Number(r.updated_at), deleted: r.deleted,
+  approval: r.approval ?? 'approved', managerEdited: r.manager_edited ?? false,
 });
 
 /** Keep whichever version was written last. */

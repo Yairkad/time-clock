@@ -133,27 +133,28 @@ const esc = (s: string | number) =>
 const ROWS_FIRST_PAGE = 22;
 const ROWS_PER_PAGE = 30;
 
-/** Builds printable A4 page elements (RTL HTML) for the report. */
-function buildPages(input: ReportInput): HTMLElement[] {
-  const table = reportTable(input);
+interface PdfDoc {
+  title: string;
+  meta: [string, string][];
+  table: Table;
+  /** Summary rows; a row with `total` is highlighted. */
+  summary: { label: string; value: string; total?: boolean }[];
+}
+
+const fmtCell = (v: Cell, col: Col) => {
+  if (v === '') return '';
+  if (col.kind === 'money') return esc(formatMoney(Number(v)));
+  if (col.kind === 'decimal') return Number(v).toFixed(2);
+  if (col.kind === 'strong') return `<b>${esc(v)}</b>`;
+  return esc(v);
+};
+
+/** Builds printable A4 page elements (RTL HTML) for any report table. */
+function buildDocPages(doc: PdfDoc): HTMLElement[] {
+  const { table } = doc;
   const rows = table.rows.map((cells, i) => ({ cells, dayStart: table.dayStart[i] }));
-  const t = totals(input.shifts);
-  const w = input.includeWage;
-  const fmt = (v: Cell, col: Col) => {
-    if (v === '') return '';
-    if (col.kind === 'money') return esc(formatMoney(Number(v)));
-    if (col.kind === 'decimal') return Number(v).toFixed(2);
-    if (col.kind === 'strong') return `<b>${esc(v)}</b>`;
-    return esc(v);
-  };
-  const chunks: typeof rows[] = [];
-  let i = 0;
-  chunks.push(rows.slice(0, ROWS_FIRST_PAGE));
-  i = ROWS_FIRST_PAGE;
-  while (i < rows.length) {
-    chunks.push(rows.slice(i, i + ROWS_PER_PAGE));
-    i += ROWS_PER_PAGE;
-  }
+  const chunks: typeof rows[] = [rows.slice(0, ROWS_FIRST_PAGE)];
+  for (let i = ROWS_FIRST_PAGE; i < rows.length; i += ROWS_PER_PAGE) chunks.push(rows.slice(i, i + ROWS_PER_PAGE));
   const generated = new Date();
   return chunks.map((chunk, idx) => {
     const page = document.createElement('div');
@@ -161,27 +162,22 @@ function buildPages(input: ReportInput): HTMLElement[] {
     const last = idx === chunks.length - 1;
     page.innerHTML = `
       ${idx === 0 ? `
-        <h1>דוח שעות עבודה</h1>
+        <h1>${esc(doc.title)}</h1>
         <table class="pdf-meta">
-          <tr><th>מעסיק</th><td>${esc(input.employer.name)}</td></tr>
-          <tr><th>עובד</th><td>${esc(input.employeeName || '—')}</td></tr>
-          <tr><th>תקופה</th><td>${esc(periodLabel(input.period))}</td></tr>
+          ${doc.meta.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v || '—')}</td></tr>`).join('')}
         </table>` : ''}
       <table class="pdf-table">
         <thead><tr>${table.cols.map((c) => `<th>${esc(c.title)}</th>`).join('')}</tr></thead>
         <tbody>
           ${chunk.map((r) => `<tr class="${r.dayStart ? 'day-start' : ''}">
-            ${r.cells.map((v, ci) => `<td>${fmt(v, table.cols[ci])}</td>`).join('')}
+            ${r.cells.map((v, ci) => `<td>${fmtCell(v, table.cols[ci])}</td>`).join('')}
           </tr>`).join('')}
           ${chunk.length === 0 ? `<tr><td colspan="${table.cols.length}">אין רישומים בתקופה</td></tr>` : ''}
         </tbody>
       </table>
       ${last ? `
         <table class="pdf-summary">
-          <tr><th>ימי עבודה</th><td>${t.days}</td></tr>
-          <tr><th>סך שעות</th><td>${formatHM(t.ms)}</td></tr>
-          <tr><th>סך שעות עשרוניות</th><td>${formatDecimalHours(t.ms)}</td></tr>
-          ${w ? `<tr class="total"><th>סך לתשלום</th><td>${esc(formatMoney(t.wage))}</td></tr>` : ''}
+          ${doc.summary.map((r) => `<tr${r.total ? ' class="total"' : ''}><th>${esc(r.label)}</th><td>${esc(r.value)}</td></tr>`).join('')}
         </table>` : ''}
       <div class="pdf-footer">
         <span>הופק ב־${formatDate(generated.getTime())} ${toTimeStr(generated.getTime())}</span>
@@ -191,21 +187,27 @@ function buildPages(input: ReportInput): HTMLElement[] {
   });
 }
 
-/**
- * Generates a PDF by rendering RTL HTML pages to canvas, which keeps
- * Hebrew shaping and direction correct without embedding fonts.
- */
-export async function exportPdf(input: ReportInput) {
-  await download(await buildPdfBlob(input), `${fileBase(input)}.pdf`);
+function buildPages(input: ReportInput): HTMLElement[] {
+  const t = totals(input.shifts);
+  return buildDocPages({
+    title: 'דוח שעות עבודה',
+    meta: [['מעסיק', input.employer.name], ['עובד', input.employeeName], ['תקופה', periodLabel(input.period)]],
+    table: reportTable(input),
+    summary: [
+      { label: 'ימי עבודה', value: String(t.days) },
+      { label: 'סך שעות', value: formatHM(t.ms) },
+      { label: 'סך שעות עשרוניות', value: formatDecimalHours(t.ms) },
+      ...(input.includeWage ? [{ label: 'סך לתשלום', value: formatMoney(t.wage), total: true }] : []),
+    ],
+  });
 }
 
-export async function buildPdfBlob(input: ReportInput): Promise<Blob> {
+async function renderPdf(pages: HTMLElement[]): Promise<Blob> {
   const [{ jsPDF }, { default: html2canvas }] = await Promise.all([import('jspdf'), import('html2canvas')]);
   const host = document.createElement('div');
   host.className = 'pdf-host';
   document.body.appendChild(host);
   try {
-    const pages = buildPages(input);
     pages.forEach((p) => host.appendChild(p));
     const pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
     for (let i = 0; i < pages.length; i++) {
@@ -217,4 +219,82 @@ export async function buildPdfBlob(input: ReportInput): Promise<Blob> {
   } finally {
     host.remove();
   }
+}
+
+// ---- Team report (manager) ----
+
+export interface TeamReportRow {
+  name: string;
+  nickname: string;
+  days: number;
+  ms: number;
+  wage: number;
+  pending: number;
+}
+
+export interface TeamReportInput {
+  businessName: string;
+  period: Period;
+  rows: TeamReportRow[];
+  includeWage: boolean;
+}
+
+function teamTable(input: TeamReportInput): Table {
+  const w = input.includeWage;
+  return {
+    cols: [
+      { title: 'עובד' }, { title: 'תפקיד' }, { title: 'ימי עבודה' }, { title: 'סה"כ שעות', kind: 'strong' },
+      { title: 'שעות עשרוניות', kind: 'decimal' }, ...(w ? [{ title: 'שכר', kind: 'money' } as Col] : []), { title: 'ממתינים לאישור' },
+    ],
+    rows: input.rows.map((r) => [
+      r.name, r.nickname, r.days, formatHM(r.ms), Number(formatDecimalHours(r.ms)), ...(w ? [round2(r.wage)] : []), r.pending || '',
+    ]),
+    dayStart: input.rows.map(() => true),
+  };
+}
+
+const teamBase = (input: TeamReportInput) =>
+  `${input.businessName.replace(/[\\/:*?"<>|]/g, '').trim() || 'team'}_צוות_${input.period.from}_${input.period.to}`;
+
+export async function exportTeam(input: TeamReportInput, format: 'pdf' | 'xlsx' | 'csv') {
+  const table = teamTable(input);
+  const totalMs = input.rows.reduce((a, r) => a + r.ms, 0);
+  const totalWage = input.rows.reduce((a, r) => a + r.wage, 0);
+  const meta: [string, string][] = [['עסק', input.businessName], ['תקופה', periodLabel(input.period)]];
+  const summary = [
+    { label: 'עובדים', value: String(input.rows.length) },
+    { label: 'סך שעות', value: formatHM(totalMs) },
+    { label: 'סך שעות עשרוניות', value: formatDecimalHours(totalMs) },
+    ...(input.includeWage ? [{ label: 'סך לתשלום', value: formatMoney(totalWage), total: true }] : []),
+  ];
+  if (format === 'pdf') {
+    await download(await renderPdf(buildDocPages({ title: 'דוח צוות', meta, table, summary })), `${teamBase(input)}.pdf`);
+    return;
+  }
+  const aoa: Cell[][] = [...meta, [], table.cols.map((c) => c.title), ...table.rows, [], ...summary.map((r) => [r.label, r.value])];
+  if (format === 'csv') {
+    const lines = aoa.map((r) => r.map(csvCell).join(','));
+    await download(new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }), `${teamBase(input)}.csv`);
+    return;
+  }
+  const XLSX = await import('xlsx');
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+  ws['!cols'] = table.cols.map(() => ({ wch: 16 }));
+  const wb = XLSX.utils.book_new();
+  wb.Workbook = { Views: [{ RTL: true }] };
+  XLSX.utils.book_append_sheet(wb, ws, 'דוח צוות');
+  const out = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+  await download(new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `${teamBase(input)}.xlsx`);
+}
+
+/**
+ * Generates a PDF by rendering RTL HTML pages to canvas, which keeps
+ * Hebrew shaping and direction correct without embedding fonts.
+ */
+export async function exportPdf(input: ReportInput) {
+  await download(await buildPdfBlob(input), `${fileBase(input)}.pdf`);
+}
+
+export async function buildPdfBlob(input: ReportInput): Promise<Blob> {
+  return renderPdf(buildPages(input));
 }

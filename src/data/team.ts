@@ -22,7 +22,30 @@ export interface TeamShift {
   start: number;
   end: number | null;
   rate: number;
+  deleted?: boolean;
+  approval?: 'approved' | 'pending';
+  managerEdited?: boolean;
+  /** Previous values while a change is pending ({new:true} for a new entry). */
+  pendingPrev?: { new?: boolean; start_ms?: number; end_ms?: number | null; deleted?: boolean } | null;
+  note?: string;
 }
+
+type ShiftRowT = {
+  id: string; user_id: string; start_ms: number; end_ms: number | null; rate: number; deleted?: boolean;
+  approval?: 'approved' | 'pending'; manager_edited?: boolean; pending_prev?: TeamShift['pendingPrev']; note?: string | null;
+};
+const toTeamShift = (r: ShiftRowT): TeamShift => ({
+  id: r.id,
+  user_id: r.user_id,
+  start: Number(r.start_ms),
+  end: r.end_ms === null ? null : Number(r.end_ms),
+  rate: Number(r.rate),
+  deleted: r.deleted,
+  approval: r.approval ?? 'approved',
+  managerEdited: r.manager_edited ?? false,
+  pendingPrev: r.pending_prev ?? null,
+  note: r.note ?? undefined,
+});
 
 export interface Membership {
   businessId: string;
@@ -94,7 +117,7 @@ export class TeamService {
       this.db.from('business_members').select('user_id,display_name,nickname,status,joined_at').eq('business_id', businessId),
       this.db
         .from('shifts')
-        .select('id,user_id,start_ms,end_ms,rate')
+        .select('id,user_id,start_ms,end_ms,rate,approval')
         .eq('business_id', businessId)
         .eq('deleted', false)
         .or(`start_ms.gte.${sinceMs},end_ms.is.null`)
@@ -105,14 +128,78 @@ export class TeamService {
     if (s.error) throw teamError(s.error);
     return {
       members: (m.data ?? []) as Member[],
-      shifts: (s.data ?? []).map((r: { id: string; user_id: string; start_ms: number; end_ms: number | null; rate: number }) => ({
-        id: r.id,
-        user_id: r.user_id,
-        start: Number(r.start_ms),
-        end: r.end_ms === null ? null : Number(r.end_ms),
-        rate: Number(r.rate),
-      })),
+      shifts: (s.data ?? []).map((r) => toTeamShift(r as ShiftRowT)),
     };
+  }
+
+  /** One employee's entries in a range, including pending deletions (for review). */
+  async memberShifts(businessId: string, userId: string, fromMs: number, toMs: number): Promise<TeamShift[]> {
+    const { data, error } = await this.db
+      .from('shifts')
+      .select('id,user_id,start_ms,end_ms,rate,deleted,approval,manager_edited,pending_prev,note')
+      .eq('business_id', businessId)
+      .eq('user_id', userId)
+      .gte('start_ms', fromMs)
+      .lt('start_ms', toMs)
+      .or('deleted.eq.false,approval.eq.pending')
+      .order('start_ms', { ascending: true })
+      .limit(5000);
+    if (error) throw teamError(error);
+    return (data ?? []).map((r) => toTeamShift(r as ShiftRowT));
+  }
+
+  /** Pending changes per employee. */
+  async pendingCounts(businessId: string): Promise<Record<string, number>> {
+    const { data, error } = await this.db.from('shifts').select('user_id').eq('business_id', businessId).eq('approval', 'pending').limit(2000);
+    if (error) return {};
+    const out: Record<string, number> = {};
+    for (const r of data ?? []) out[r.user_id] = (out[r.user_id] ?? 0) + 1;
+    return out;
+  }
+
+  async approve(id: string) {
+    const { error } = await this.db.rpc('approve_shift', { p_id: id });
+    if (error) throw teamError(error);
+  }
+
+  async reject(id: string) {
+    const { error } = await this.db.rpc('reject_shift', { p_id: id });
+    if (error) throw teamError(error);
+  }
+
+  async editShift(id: string, start: number, end: number | null) {
+    const { error } = await this.db.rpc('manager_edit_shift', { p_id: id, p_start: start, p_end: end });
+    if (error) throw teamError(error);
+  }
+
+  async memberRates(businessId: string, userId: string): Promise<{ from: string; rate: number }[]> {
+    const { data, error } = await this.db.from('business_members').select('rates').eq('business_id', businessId).eq('user_id', userId).maybeSingle();
+    if (error) throw teamError(error);
+    return ((data?.rates as { from: string; rate: number }[] | undefined) ?? []).map((r) => ({ from: r.from, rate: Number(r.rate) }));
+  }
+
+  async setMemberRate(businessId: string, userId: string, from: string, rate: number) {
+    const { error } = await this.db.rpc('set_member_rate', { p_business: businessId, p_user: userId, p_from: from, p_rate: rate });
+    if (error) throw teamError(error);
+  }
+
+  /** Approved months of a business, as "userId:YYYY-MM". */
+  async approvedMonths(businessId: string): Promise<Set<string>> {
+    const { data, error } = await this.db.from('month_approvals').select('user_id,month').eq('business_id', businessId);
+    if (error) return new Set();
+    return new Set((data ?? []).map((r) => `${r.user_id}:${r.month}`));
+  }
+
+  async setMonthApproval(businessId: string, userId: string, month: string, approved: boolean) {
+    const { error } = await this.db.rpc('set_month_approval', { p_business: businessId, p_user: userId, p_month: month, p_approved: approved });
+    if (error) throw teamError(error);
+  }
+
+  /** Employee side: months approved by managers, as "businessId:YYYY-MM". */
+  async myLockedMonths(): Promise<string[]> {
+    const { data, error } = await this.db.from('month_approvals').select('business_id,month').eq('user_id', this.sync.userId!);
+    if (error) return [];
+    return (data ?? []).map((r) => `${r.business_id}:${r.month}`);
   }
 
   /** Last entry per member (for "last seen"). */
@@ -141,6 +228,7 @@ export class TeamService {
       .channel('team-' + businessId)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'shifts', filter: `business_id=eq.${businessId}` }, onChange)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'business_members', filter: `business_id=eq.${businessId}` }, onChange)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'month_approvals', filter: `business_id=eq.${businessId}` }, onChange)
       .subscribe();
     return () => void client.removeChannel(ch);
   }

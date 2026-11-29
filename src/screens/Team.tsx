@@ -1,4 +1,7 @@
-import { Copy, RefreshCw, Share2 } from 'lucide-react';
+import { Copy, FileDown, RefreshCw, Share2 } from 'lucide-react';
+import { PeriodPicker, usePeriod } from '../components/PeriodPicker';
+import { exportTeam } from '../export/report';
+import { TeamMember } from './TeamMember';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Avatar } from '../components/Avatar';
 import { Modal, useDialogs } from '../components/Dialogs';
@@ -14,7 +17,13 @@ const startOfMonth = () => {
 };
 
 /** Manager view: who is working now, and this month's hours per employee. */
-export function Team() {
+export function Team({ path, go }: { path: string; go: (p: string) => void }) {
+  const memberId = path.split('/')[1];
+  if (memberId) return <TeamMember userId={memberId} onBack={() => go('team')} />;
+  return <TeamList go={go} />;
+}
+
+function TeamList({ go }: { go: (p: string) => void }) {
   const { service } = useData();
   const team = useTeam();
   const { toast } = useDialogs();
@@ -24,15 +33,17 @@ export function Team() {
   const [lastSeen, setLastSeen] = useState<Record<string, number>>({});
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [selected, setSelected] = useState<Member | null>(null);
+  const [pending, setPending] = useState<Record<string, number>>({});
+  const [reporting, setReporting] = useState(false);
 
   const load = useCallback(async () => {
     if (!team || !business) return;
     try {
-      const [d, ls] = await Promise.all([team.teamData(business.id, startOfMonth()), team.lastSeen(business.id)]);
+      const [d, ls, pc] = await Promise.all([team.teamData(business.id, startOfMonth()), team.lastSeen(business.id), team.pendingCounts(business.id)]);
       setMembers(d.members);
       setShifts(d.shifts);
       setLastSeen(ls);
+      setPending(pc);
       setError(null);
     } catch (e) {
       setError((e as Error).message);
@@ -85,6 +96,7 @@ export function Team() {
   const active = members.filter((m) => m.status === 'active' && activeByUser[m.user_id]);
   const idle = members.filter((m) => m.status === 'active' && !activeByUser[m.user_id]);
   const left = members.filter((m) => m.status === 'left');
+  const totalPending = Object.values(pending).reduce((a, x) => a + x, 0);
   const totalMs = Object.values(monthTotals).reduce((a, x) => a + x.ms, 0);
   const totalWage = Object.values(monthTotals).reduce((a, x) => a + x.wage, 0);
   const monthLabel = (() => {
@@ -128,6 +140,11 @@ export function Team() {
         <button className="btn primary" onClick={share}><Share2 size={16} /> הזמנה</button>
       </div>
 
+      {totalPending > 0 && (
+        <div className="pending-banner">
+          <span>{totalPending} שינויים של עובדים ממתינים לאישורך</span>
+        </div>
+      )}
       {error && <p className="warn">{error}</p>}
       {loading && !error && <p className="muted center">טוען…</p>}
 
@@ -145,8 +162,8 @@ export function Team() {
                 lead={<Avatar name={label(m)} size={38} />}
                 title={label(m)}
                 sub={`מ־${toTimeStr(s.start)}${m.nickname ? ` · ${m.nickname}` : ''}`}
-                right={<span className="live-timer">● {formatHMS(now - s.start)}</span>}
-                onClick={() => setSelected(m)}
+                right={<span className="live-timer">{pending[m.user_id] ? <span className="count-badge">{pending[m.user_id]}</span> : null}● {formatHMS(now - s.start)}</span>}
+                onClick={() => go(`team/${m.user_id}`)}
                 chevron={false}
               />
             );
@@ -162,8 +179,13 @@ export function Team() {
               lead={<span className="avatar-off"><Avatar name={label(m)} size={38} /></span>}
               title={label(m)}
               sub={sub(m)}
-              right={lastSeen[m.user_id] ? <small className="muted">{formatDate(lastSeen[m.user_id])}</small> : undefined}
-              onClick={() => setSelected(m)}
+              right={
+                <>
+                  {pending[m.user_id] ? <span className="count-badge">{pending[m.user_id]}</span> : null}
+                  {lastSeen[m.user_id] ? <small className="muted">{formatDate(lastSeen[m.user_id])}</small> : null}
+                </>
+              }
+              onClick={() => go(`team/${m.user_id}`)}
               chevron={false}
             />
           ))}
@@ -180,56 +202,73 @@ export function Team() {
         </Group>
       )}
 
+      {members.length > 0 && (
+        <button className="btn wide" onClick={() => setReporting(true)}>
+          <FileDown size={18} /> דוח צוות
+        </button>
+      )}
+
       {left.length > 0 && (
         <Group title="עזבו">
           {left.map((m) => (
-            <Row key={m.user_id} lead={<span className="avatar-off"><Avatar name={label(m)} size={32} /></span>} title={label(m)} sub={sub(m)} />
+            <Row key={m.user_id} lead={<span className="avatar-off"><Avatar name={label(m)} size={32} /></span>} title={label(m)} sub={sub(m)} onClick={() => go(`team/${m.user_id}`)} chevron={false} />
           ))}
         </Group>
       )}
 
-      {selected && <MemberDialog member={selected} businessId={business.id} totals={monthTotals[selected.user_id]} onClose={() => setSelected(null)} onSaved={load} />}
+      {reporting && <TeamReportDialog businessId={business.id} businessName={business.name} members={members} onClose={() => setReporting(false)} />}
     </div>
   );
 }
 
-function MemberDialog({ member, businessId, totals, onClose, onSaved }: {
-  member: Member;
-  businessId: string;
-  totals?: { ms: number; wage: number; days: Set<string> };
-  onClose: () => void;
-  onSaved: () => void;
+/** Team report for a period: one row per employee. */
+function TeamReportDialog({ businessId, businessName, members, onClose }: {
+  businessId: string; businessName: string; members: Member[]; onClose: () => void;
 }) {
   const team = useTeam()!;
   const { toast } = useDialogs();
-  const [nick, setNick] = useState(member.nickname);
-  const save = async () => {
+  const [period, setPeriod] = usePeriod();
+  const [includeWage, setIncludeWage] = useState(true);
+  const [busy, setBusy] = useState<string | null>(null);
+  const run = async (format: 'pdf' | 'xlsx' | 'csv') => {
+    setBusy(format);
     try {
-      await team.setNickname(businessId, member.user_id, nick);
-      toast('נשמר');
-      onSaved();
-      onClose();
+      const [y, m, d] = period.from.split('-').map(Number);
+      const [y2, m2, d2] = period.to.split('-').map(Number);
+      const from = new Date(y, m - 1, d).getTime();
+      const to = new Date(y2, m2 - 1, d2 + 1).getTime();
+      const rows = await Promise.all(
+        members.map(async (mem) => {
+          const list = (await team.memberShifts(businessId, mem.user_id, from, to)).filter((s) => !s.deleted && s.end !== null);
+          const days = new Set(list.map((s) => new Date(s.start).toDateString()));
+          return {
+            name: mem.display_name || 'עובד',
+            nickname: mem.nickname,
+            days: days.size,
+            ms: list.reduce((a, s) => a + (s.end! - s.start), 0),
+            wage: list.reduce((a, s) => a + ((s.end! - s.start) / 3_600_000) * s.rate, 0),
+            pending: list.filter((s) => s.approval === 'pending').length,
+          };
+        }),
+      );
+      await exportTeam({ businessName, period, rows: rows.filter((r) => r.ms > 0 || r.pending > 0), includeWage }, format);
     } catch (e) {
       toast((e as Error).message, 'error');
+    } finally {
+      setBusy(null);
     }
   };
   return (
-    <Modal title={member.display_name || 'עובד'} onClose={onClose}>
-      <div className="team-sum">
-        <div><b>{formatHM(totals?.ms ?? 0)}</b><small>שעות החודש</small></div>
-        <div><b>{formatMoney(totals?.wage ?? 0)}</b><small>שכר</small></div>
-        <div><b>{totals?.days.size ?? 0}</b><small>ימי עבודה</small></div>
-      </div>
-      <div className="form">
-        <label>
-          כינוי / תפקיד (נראה רק לך)
-          <input value={nick} onChange={(e) => setNick(e.target.value)} placeholder="למשל: אחראית משמרת" />
-        </label>
-      </div>
-      <p className="muted small-text">יומן מפורט, תעריפים ואישורים — בשלבים הבאים.</p>
-      <div className="actions">
-        <button className="btn primary" onClick={save}>שמירה</button>
-        <button className="btn" onClick={onClose}>סגירה</button>
+    <Modal title="דוח צוות" onClose={onClose}>
+      <PeriodPicker value={period} onChange={setPeriod} />
+      <label className="check">
+        <input type="checkbox" checked={includeWage} onChange={(e) => setIncludeWage(e.target.checked)} />
+        כולל שכר
+      </label>
+      <div className="export-buttons">
+        <button className="btn primary" disabled={!!busy} onClick={() => run('pdf')}>{busy === 'pdf' ? 'מפיק…' : 'PDF'}</button>
+        <button className="btn" disabled={!!busy} onClick={() => run('xlsx')}>{busy === 'xlsx' ? 'מפיק…' : 'Excel'}</button>
+        <button className="btn" disabled={!!busy} onClick={() => run('csv')}>CSV</button>
       </div>
     </Modal>
   );

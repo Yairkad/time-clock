@@ -9,8 +9,10 @@ import { Modal, useDialogs } from './Dialogs';
 import { useData } from '../data/context';
 
 /** Export the journal's current period as PDF / Excel / CSV. */
-export function ExportDialog({ employer, period, shifts, onClose }: {
+export function ExportDialog({ employer, period, shifts, onClose, employeeName: nameOverride }: {
   employer: Employer; period: Period; shifts: Shift[]; onClose: () => void;
+  /** Manager exporting an employee's report: the employee's name. */
+  employeeName?: string;
 }) {
   const { toast } = useDialogs();
   const [includeWage, setIncludeWage] = useState(true);
@@ -18,7 +20,7 @@ export function ExportDialog({ employer, period, shifts, onClose }: {
   const [busy, setBusy] = useState<string | null>(null);
   const closed = shifts.filter((s) => s.end !== null);
   const { service } = useData();
-  const employeeName = service.employeeNameFor(employer);
+  const employeeName = nameOverride ?? service.employeeNameFor(employer);
   const input: ReportInput = { employer, employeeName, period, shifts: closed, includeWage, detailed };
 
   const run = async (kind: string, fn: () => unknown) => {

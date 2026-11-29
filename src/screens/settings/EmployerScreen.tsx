@@ -38,7 +38,8 @@ export function EmployerScreen({ id, onBack }: { id: string; onBack: () => void 
     if (!rate || !(r >= 0)) return toast('יש להזין תעריף תקין', 'error');
     if (contactEmail.trim() && !/^\S+@\S+\.\S+$/.test(contactEmail.trim())) return toast('כתובת מייל לא תקינה', 'error');
     if (employer) {
-      await service.updateEmployer(employer.id, { name, rate: r, rateFrom: rateFrom || today, color, contactEmail, contactPhone });
+      const effRate = employer.ratesLocked ? currentRate(employer) : r;
+      await service.updateEmployer(employer.id, { name, rate: effRate, rateFrom: rateFrom || today, color, contactEmail, contactPhone });
     } else {
       await service.addEmployer({ name, rate: r, color, contactEmail, contactPhone });
     }
@@ -110,9 +111,10 @@ export function EmployerScreen({ id, onBack }: { id: string; onBack: () => void 
         <div className="sgroup-pad form">
           <label>
             תעריף שעתי (₪)
-            <input type="number" inputMode="decimal" min="0" step="0.01" value={rate} onChange={(e) => setRate(e.target.value)} />
+            <input type="number" inputMode="decimal" min="0" step="0.01" value={rate} disabled={!!employer?.ratesLocked} onChange={(e) => setRate(e.target.value)} />
+            {employer?.ratesLocked && <span className="muted small-text">התעריף נקבע ע״י המנהל.</span>}
           </label>
-          {rateChanged && (
+          {rateChanged && !employer?.ratesLocked && (
             <label>
               התעריף החדש בתוקף מתאריך
               <input type="date" value={rateFrom} onChange={(e) => setRateFrom(e.target.value)} />

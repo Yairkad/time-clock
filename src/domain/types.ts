@@ -20,6 +20,8 @@ export interface Employer extends BaseRecord {
   rates: RateEntry[];
   /** Set when this employer is a business the user joined (manager mode). */
   businessId?: string;
+  /** The manager sets the rate (read-only for the employee). */
+  ratesLocked?: boolean;
   /** Display color (hex) used to tell employers apart. */
   color?: string;
   /** Where reports are sent (optional). */
@@ -36,6 +38,10 @@ export interface Shift extends BaseRecord {
   /** The hourly rate frozen for this shift. */
   rate: number;
   note?: string;
+  /** Manager mode: manual changes wait for the manager ('pending'). Set by the server. */
+  approval?: 'approved' | 'pending';
+  /** Manager mode: the manager corrected this entry. Set by the server. */
+  managerEdited?: boolean;
 }
 
 export interface Settings {
@@ -50,6 +56,8 @@ export interface Settings {
   onboarded: boolean;
   /** The business this user owns (manager mode), cached for the Team tab. */
   business?: { id: string; name: string; code: string } | null;
+  /** Months approved (locked) by managers, as "businessId:YYYY-MM". */
+  lockedMonths?: string[];
   updatedAt: number;
 }
 

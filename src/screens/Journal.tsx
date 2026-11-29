@@ -1,4 +1,4 @@
-import { Download, Pencil, Plus, Trash2, TriangleAlert } from 'lucide-react';
+import { Download, Lock, Pencil, Plus, Trash2, TriangleAlert } from 'lucide-react';
 import { Fragment, useState } from 'react';
 import { ExportDialog } from '../components/ExportDialog';
 import { SwipeRow } from '../components/SwipeRow';
@@ -27,8 +27,12 @@ export function Journal() {
       danger: true,
     });
     if (ok) {
-      await service.deleteShift(s.id);
-      toast('הרישום נמחק');
+      try {
+        await service.deleteShift(s.id);
+        toast('הרישום נמחק');
+      } catch (e) {
+        toast((e as Error).message, 'error');
+      }
     }
   };
   const hasActive = !!service.activeShift();
@@ -93,9 +97,11 @@ export function Journal() {
                       <td colSpan={4} className="swipe-cell">
                         <SwipeRow
                           open={swiped === s.id}
-                          onOpen={() => setSwiped(s.id)}
+                          onOpen={() => (service.isLocked(s.employerId, s.start) ? setSwiped(null) : setSwiped(s.id))}
                           onClose={() => setSwiped(null)}
-                          onTap={() => setForm({ shift: s })}
+                          onTap={() =>
+                            service.isLocked(s.employerId, s.start) ? toast('החודש אושר ע״י המנהל — לא ניתן לשנות', 'error') : setForm({ shift: s })
+                          }
                           actions={
                             <>
                               <button className="swipe-btn edit" onClick={() => { setSwiped(null); setForm({ shift: s }); }}>
@@ -119,7 +125,11 @@ export function Journal() {
                               {open ? <span className="live">עובד…</span> : toTimeStr(s.end!)}
                               {nextDay && <sup>+1</sup>}
                             </span>
-                            <span></span>
+                            <span className="entry-flags">
+                              {s.approval === 'pending' && <span className="flag pending">ממתין לאישור</span>}
+                              {s.managerEdited && s.approval !== 'pending' && <span className="flag edited">תוקן ע״י המנהל</span>}
+                              {service.isLocked(s.employerId, s.start) && <Lock size={13} className="flag-lock" aria-label="חודש מאושר" />}
+                            </span>
                           </div>
                         </SwipeRow>
                       </td>

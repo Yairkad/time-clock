@@ -51,11 +51,11 @@ export function Row({ icon: Icon, color = '#0f766e', lead, title, sub, right, on
 }
 
 /** Back link + title for settings sub-screens. */
-export function SubHeader({ title, onBack }: { title?: string; onBack: () => void }) {
+export function SubHeader({ title, onBack, backLabel = 'הגדרות' }: { title?: string; onBack: () => void; backLabel?: string }) {
   return (
     <div className="subhead">
       <button className="link-back" onClick={onBack}>
-        <ChevronLeft size={18} className="flip" /> הגדרות
+        <ChevronLeft size={18} className="flip" /> {backLabel}
       </button>
       {title && <h2>{title}</h2>}
     </div>

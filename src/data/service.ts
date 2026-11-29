@@ -103,6 +103,17 @@ export class TimeClockService {
     await this.applyRates(updated);
   }
 
+  /** The manager approved (locked) the month of this entry. */
+  isLocked(employerId: string, start: number): boolean {
+    const e = this.employer(employerId);
+    if (!e?.businessId) return false;
+    return (this.s.settings.lockedMonths ?? []).includes(`${e.businessId}:${toDateKey(start).slice(0, 7)}`);
+  }
+
+  private assertUnlocked(employerId: string, start: number) {
+    if (this.isLocked(employerId, start)) throw new ServiceError('החודש אושר ע״י המנהל — לא ניתן לשנות');
+  }
+
   /** Links/unlinks an employer to a business (manager mode). */
   async setEmployerBusiness(id: string, businessId: string | undefined) {
     const e = this.employer(id);
@@ -217,6 +228,7 @@ export class TimeClockService {
     const e = this.employer(input.employerId);
     if (!e) throw new ServiceError('יש לבחור מעסיק');
     this.validateInterval(input.start, input.end);
+    this.assertUnlocked(e.id, input.start);
     const now = Date.now();
     const base: Shift = {
       id: uuid(),
@@ -238,6 +250,8 @@ export class TimeClockService {
     const shift = this.s.shifts.find((x) => x.id === id && !x.deleted);
     if (!shift) throw new ServiceError('הרישום לא נמצא');
     if (patch.end === null && shift.end !== null) throw new ServiceError('יש להזין שעת יציאה');
+    this.assertUnlocked(shift.employerId, shift.start);
+    this.assertUnlocked(shift.employerId, patch.start);
     this.validateInterval(patch.start, patch.end);
     const note = patch.note?.trim() || undefined;
     const now = Date.now();
@@ -251,6 +265,7 @@ export class TimeClockService {
   async deleteShift(id: string) {
     const shift = this.s.shifts.find((x) => x.id === id);
     if (!shift) return;
+    this.assertUnlocked(shift.employerId, shift.start);
     await this.adapter.putShifts([{ ...shift, deleted: true, updatedAt: Date.now() }]);
   }
 
