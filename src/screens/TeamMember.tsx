@@ -275,7 +275,7 @@ function ReviewDialog({ shift, onClose, onApprove, onReject, onEdit }: {
     onEdit(s, e);
   };
   const describe = (start?: number, end?: number | null) =>
-    start ? `${formatDate(start)} ${toTimeStr(start)}–${end ? toTimeStr(end) : '…'}` : '—';
+    start ? `${formatDate(start)} · ${toTimeStr(start)} עד ${end ? toTimeStr(end) : 'עכשיו'}` : '—';
   return (
     <Modal title={shift.approval === 'pending' ? 'בדיקת שינוי' : 'רישום'} onClose={onClose}>
       {shift.approval === 'pending' && (
