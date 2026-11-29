@@ -88,18 +88,21 @@ export function Journal() {
           <tbody>
             {days.map((day) => (
               <Fragment key={day.key}>
-                <tr className="day-head">
-                  <td colSpan={3}>
-                    {weekdayHe(day.entries[0].start)} {formatDate(day.entries[0].start)}
-                  </td>
-                  <td className="total">{formatHM(day.totalMs)}</td>
-                </tr>
-                {day.entries.map((s) => {
+                {/* Phone: a heading row per day. Desktop: date and daily total sit on the day's first row. */}
+                {!desktop && (
+                  <tr className="day-head">
+                    <td colSpan={3}>
+                      {weekdayHe(day.entries[0].start)} {formatDate(day.entries[0].start)}
+                    </td>
+                    <td className="total">{formatHM(day.totalMs)}</td>
+                  </tr>
+                )}
+                {day.entries.map((s, i) => {
                   const open = s.end === null;
                   const overlap = findOverlaps(s, all, now).length > 0;
                   const nextDay = s.end !== null && toDateKey(s.end - 1) !== toDateKey(s.start);
                   return (
-                    <tr key={s.id} className={`entry ${open ? 'open' : ''}`}>
+                    <tr key={s.id} className={`entry ${open ? 'open' : ''} ${desktop && i === 0 ? 'day-first' : ''}`}>
                       <td colSpan={4} className="swipe-cell">
                         <SwipeRow
                           open={swiped === s.id}
@@ -122,7 +125,7 @@ export function Journal() {
                           }
                         >
                           <div className="cells">
-                            <span></span>
+                            <span className="cell-date">{desktop && i === 0 ? `${weekdayHe(s.start)} ${formatDate(s.start)}` : ''}</span>
                             <span>
                               {toTimeStr(s.start)}
                               {overlap && <TriangleAlert className="dot-warn" size={15} aria-label="חופף לרישום אחר" />}
@@ -132,6 +135,7 @@ export function Journal() {
                               {nextDay && <sup>+1</sup>}
                             </span>
                             <span className="entry-flags">
+                              {desktop && i === 0 && <b className="cell-total">{formatHM(day.totalMs)}</b>}
                               {s.approval === 'pending' && <span className="flag pending">ממתין לאישור</span>}
                               {s.managerEdited && s.approval !== 'pending' && <span className="flag edited">תוקן ע״י המנהל</span>}
                               {service.isLocked(s.employerId, s.start) && <Lock size={13} className="flag-lock" aria-label="חודש מאושר" />}

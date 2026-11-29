@@ -501,3 +501,9 @@ input:disabled { opacity: .6; }
   .modal { max-width: 520px; }
 }
 @media (min-width: 1024px) { .desk-main .stats > .toolbar .btn { display: none; } }
+@media (min-width: 1024px) {
+  .hours tr.day-first td { border-top: 1px solid var(--border); }
+  .cell-date { color: var(--accent-fg); font-weight: 700; }
+  .cells .entry-flags { justify-content: flex-start; }
+  .cell-total { margin-inline-end: 8px; font-variant-numeric: tabular-nums; }
+}
