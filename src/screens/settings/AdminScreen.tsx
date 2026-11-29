@@ -1,9 +1,9 @@
-import { Check, X } from 'lucide-react';
+import { Building2, Check, X } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { useDialogs } from '../../components/Dialogs';
 import { Group, Row, SubHeader } from '../../components/SettingsList';
 import { useTeam } from '../../data/context';
-import type { BusinessRequest } from '../../data/team';
+import type { AdminBusiness, BusinessRequest } from '../../data/team';
 import { formatDate } from '../../domain/calc';
 
 /** System admin: approve or reject requests to open a business. */
@@ -11,12 +11,15 @@ export function AdminScreen({ onBack }: { onBack: () => void }) {
   const team = useTeam();
   const { toast, confirm } = useDialogs();
   const [list, setList] = useState<BusinessRequest[]>([]);
+  const [businesses, setBusinesses] = useState<AdminBusiness[]>([]);
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
     if (!team) return;
     try {
-      setList(await team.listRequests());
+      const [reqs, biz] = await Promise.all([team.listRequests(), team.adminBusinesses().catch(() => [])]);
+      setList(reqs);
+      setBusinesses(biz);
     } catch (e) {
       toast((e as Error).message, 'error');
     } finally {
@@ -67,6 +70,26 @@ export function AdminScreen({ onBack }: { onBack: () => void }) {
           />
         ))}
       </Group>
+      <Group title={`עסקים · ${businesses.length}`}>
+        {businesses.length === 0 && !loading && <div className="sgroup-pad muted">עדיין אין עסקים.</div>}
+        {businesses.map((b) => (
+          <Row
+            key={b.id}
+            icon={Building2}
+            title={b.name}
+            sub={[
+              `מנהל: ${b.owner_name || b.owner_username}`,
+              `${b.employees} עובדים`,
+              b.working_now ? `${b.working_now} בעבודה עכשיו` : '',
+              `קוד ${b.join_code}`,
+              `נפתח ${formatDate(Date.parse(b.created_at))}`,
+            ].filter(Boolean).join(' · ')}
+            right={b.pending ? <span className="count-badge" title="ממתינים לאישור המנהל">{b.pending}</span> : undefined}
+          />
+        ))}
+      </Group>
+      <p className="muted small-text">מוצגים נתונים כלליים בלבד. שעות ושכר של עובדים גלויים רק למנהל העסק.</p>
+
       {done.length > 0 && (
         <Group title="היסטוריה">
           {done.map((r) => (

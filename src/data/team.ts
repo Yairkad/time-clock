@@ -56,6 +56,19 @@ export interface BusinessRequest {
   created_at: string;
 }
 
+export interface AdminBusiness {
+  id: string;
+  name: string;
+  join_code: string;
+  created_at: string;
+  owner_name: string;
+  owner_username: string;
+  employees: number;
+  working_now: number;
+  pending: number;
+  last_activity: string | null;
+}
+
 export interface Membership {
   businessId: string;
   name: string;
@@ -232,6 +245,13 @@ export class TeamService {
     const { data, error } = await this.db.from('business_requests').select('*').order('created_at', { ascending: false });
     if (error) throw teamError(error);
     return (data ?? []) as BusinessRequest[];
+  }
+
+  /** Admin overview of all businesses (aggregates only). */
+  async adminBusinesses(): Promise<AdminBusiness[]> {
+    const { data, error } = await this.db.rpc('admin_businesses');
+    if (error) throw teamError(error);
+    return (data ?? []) as AdminBusiness[];
   }
 
   async decideRequest(userId: string, approve: boolean) {
