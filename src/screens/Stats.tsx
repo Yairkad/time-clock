@@ -6,7 +6,6 @@ import { formatHM, formatMoney, inPeriod, periodLabel, totals } from '../domain/
 import { dailyPoints, monthlyPoints } from '../domain/stats';
 
 const hm = (h: number) => formatHM(h * 3_600_000);
-const CATEGORICAL = ['#0d9488', '#d97706', '#6366f1', '#db2777', '#65a30d', '#0284c7', '#7c3aed', '#64748b'];
 
 export function Stats({ onBack }: { onBack: () => void }) {
   const { service } = useData();
@@ -20,9 +19,9 @@ export function Stats({ onBack }: { onBack: () => void }) {
   const worked = days.filter((d) => d.hours > 0);
   const avg = worked.length ? worked.reduce((a, d) => a + d.hours, 0) / worked.length : 0;
   const employers = service.employers();
-  const perEmployer = employers.map((e, i) => ({
+  const perEmployer = employers.map((e) => ({
     e,
-    color: CATEGORICAL[i % CATEGORICAL.length],
+    color: service.colorOf(e),
     t: totals(service.shifts(e.id).filter((s) => inPeriod(s, period))),
   }));
   const maxMs = Math.max(...perEmployer.map((x) => x.t.ms), 1);

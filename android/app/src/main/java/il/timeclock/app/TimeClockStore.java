@@ -21,6 +21,15 @@ final class TimeClockStore {
     static String employerName(Context c) { return prefs(c).getString("employerName", ""); }
     static long activeStart(Context c) { return prefs(c).getLong("activeStart", 0L); }
     static String activeEmployerName(Context c) { return prefs(c).getString("activeEmployerName", ""); }
+    static String employerColor(Context c) { return prefs(c).getString("employerColor", "#0F766E"); }
+    static String activeEmployerColor(Context c) { return prefs(c).getString("activeEmployerColor", "#0F766E"); }
+
+    static void setColors(Context c, String employerColor, String activeEmployerColor) {
+        prefs(c).edit()
+            .putString("employerColor", employerColor == null || employerColor.isEmpty() ? "#0F766E" : employerColor)
+            .putString("activeEmployerColor", activeEmployerColor == null || activeEmployerColor.isEmpty() ? "#0F766E" : activeEmployerColor)
+            .apply();
+    }
 
     static void setState(Context c, String employerId, String employerName, long activeStart, String activeEmployerName) {
         prefs(c).edit()

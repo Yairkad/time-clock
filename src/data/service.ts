@@ -5,7 +5,7 @@ import type { DataAdapter } from './adapter';
 export class ServiceError extends Error {}
 
 /** Employer colors: fixed order, validated for color-vision deficiency on white. */
-export const EMPLOYER_COLORS = ['#0d9488', '#d97706', '#6366f1', '#db2777', '#65a30d', '#0284c7', '#7c3aed', '#64748b'];
+export const EMPLOYER_COLORS = ['#0d9488', '#d97706', '#6366f1', '#e11d48', '#65a30d', '#0284c7', '#7c3aed', '#ca8a04'];
 
 /** Business operations on top of a DataAdapter. */
 export class TimeClockService {

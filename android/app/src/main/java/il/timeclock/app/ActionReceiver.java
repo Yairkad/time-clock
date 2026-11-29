@@ -20,6 +20,7 @@ public class ActionReceiver extends BroadcastReceiver {
             if (TimeClockStore.activeStart(c) <= 0 && employerId != null) {
                 TimeClockStore.addPending(c, "start", now, employerId);
                 TimeClockStore.setActive(c, now, TimeClockStore.employerName(c));
+                TimeClockStore.setColors(c, TimeClockStore.employerColor(c), TimeClockStore.employerColor(c));
             }
         }
         TimeClockNative.refreshAll(c);

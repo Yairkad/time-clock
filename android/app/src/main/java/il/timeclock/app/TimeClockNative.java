@@ -7,6 +7,7 @@ import android.appwidget.AppWidgetManager;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
@@ -32,6 +33,14 @@ final class TimeClockNative {
     static void refreshAll(Context c) {
         updateNotification(c);
         updateWidgets(c);
+    }
+
+    private static int parseColor(String hex) {
+        try {
+            return Color.parseColor(hex);
+        } catch (IllegalArgumentException e) {
+            return 0xFF0F766E;
+        }
     }
 
     private static String timeLabel(long ms) {
@@ -109,6 +118,7 @@ final class TimeClockNative {
         boolean active = start > 0;
         RemoteViews v = new RemoteViews(c.getPackageName(), layout);
         v.setTextViewText(R.id.widget_employer, active ? TimeClockStore.activeEmployerName(c) : TimeClockStore.employerName(c));
+        v.setTextColor(R.id.widget_employer, parseColor(active ? TimeClockStore.activeEmployerColor(c) : TimeClockStore.employerColor(c)));
         if (active) {
             long base = SystemClock.elapsedRealtime() - (System.currentTimeMillis() - start);
             v.setChronometer(R.id.widget_timer, base, null, true);

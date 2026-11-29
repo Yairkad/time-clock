@@ -89,7 +89,10 @@ export function Home({ goEmployers, goStats }: { goEmployers: () => void; goStat
   return (
     <div className="home">
       <section className="clock card">
-        <div className="clock-employer">{employer.name}</div>
+        <div className="clock-employer">
+          <span className="emp-dot-inline" style={{ background: service.colorOf(employer) }} />
+          {employer.name}
+        </div>
         {activeHere ? (
           <>
             <div className="clock-start">

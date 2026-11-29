@@ -43,10 +43,12 @@ export function App() {
     void syncNativeState({
       employerId: currentEmployer?.id ?? null,
       employerName: currentEmployer?.name ?? '',
+      employerColor: service.colorOf(currentEmployer),
+      activeEmployerColor: active ? service.colorOf(service.employer(active.employerId)) : '',
       activeStart: active?.start ?? null,
       activeEmployerName,
     });
-  }, [currentEmployer?.id, currentEmployer?.name, active?.id, active?.start, activeEmployerName]);
+  }, [currentEmployer?.id, currentEmployer?.name, currentEmployer?.color, active?.id, active?.start, activeEmployerName]);
 
   // Apply start/stop taps from the widget / notification (on launch, resume, or live).
   useEffect(() => {
@@ -103,6 +105,8 @@ export function App() {
           שעון נוכחות <SyncBadge onClick={() => go('settings/profile')} />
         </div>
         {employers.length > 0 && (
+          <div className="employer-pick">
+          <span className="emp-dot-head" style={{ background: service.colorOf(currentEmployer) }} />
           <select
             className="employer-select"
             value={activeId}
@@ -115,6 +119,7 @@ export function App() {
               </option>
             ))}
           </select>
+          </div>
         )}
       </header>
 

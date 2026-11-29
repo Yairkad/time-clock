@@ -98,3 +98,4 @@ end $$;
 -- v0.3: employer contact details for sending reports (safe to run again).
 alter table public.employers add column if not exists contact_email text;
 alter table public.employers add column if not exists contact_phone text;
+alter table public.employers add column if not exists color text;

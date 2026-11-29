@@ -312,3 +312,7 @@ button.srow:active { background: var(--hover); }
 .swatch-btn { width: 34px; height: 34px; border-radius: 50%; border: 0; display: flex; align-items: center; justify-content: center; cursor: pointer; box-shadow: 0 0 0 2px var(--card), 0 0 0 3px transparent; }
 .swatch-btn.on { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--text); }
 .btn.wide { width: 100%; padding: 13px; margin-top: 14px; font-size: 1rem; }
+.employer-pick { display: flex; align-items: center; gap: 6px; background: rgba(255,255,255,.18); border-radius: 10px; padding-inline-start: 10px; max-width: 62%; }
+.employer-pick .employer-select { background: transparent; max-width: 100%; padding-inline-start: 2px; }
+.emp-dot-head { width: 11px; height: 11px; border-radius: 50%; flex: none; box-shadow: 0 0 0 2px rgba(255,255,255,.85); }
+.emp-dot-inline { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-inline-end: 7px; vertical-align: 0; }

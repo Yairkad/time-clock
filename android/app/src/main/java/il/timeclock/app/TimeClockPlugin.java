@@ -46,6 +46,7 @@ public class TimeClockPlugin extends Plugin {
             start,
             call.getString("activeEmployerName", "")
         );
+        TimeClockStore.setColors(getContext(), call.getString("employerColor"), call.getString("activeEmployerColor"));
         TimeClockNative.refreshAll(getContext());
         call.resolve();
     }

@@ -9,7 +9,7 @@ interface PendingAction {
 }
 
 interface TimeClockPlugin {
-  setState(o: { employerId: string | null; employerName: string; activeStart: number | null; activeEmployerName: string }): Promise<void>;
+  setState(o: { employerId: string | null; employerName: string; employerColor: string; activeStart: number | null; activeEmployerName: string; activeEmployerColor: string }): Promise<void>;
   takePendingActions(): Promise<{ actions: PendingAction[] }>;
   sendReport(o: { target: 'email' | 'whatsapp'; to: string; subject: string; text: string; path: string }): Promise<void>;
   addListener(event: 'actions', fn: () => void): Promise<PluginListenerHandle>;
@@ -23,8 +23,10 @@ let permissionAsked = false;
 export async function syncNativeState(state: {
   employerId: string | null;
   employerName: string;
+  employerColor: string;
   activeStart: number | null;
   activeEmployerName: string;
+  activeEmployerColor: string;
 }) {
   if (!isNative()) return;
   try {
