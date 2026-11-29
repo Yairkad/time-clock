@@ -1,6 +1,6 @@
 import { Download } from 'lucide-react';
 import { useState } from 'react';
-import { downloadAndInstall, openUpdateInBrowser, type UpdateInfo } from '../native/update';
+import { downloadAndInstall, openInstaller, openUpdateInBrowser, type UpdateInfo } from '../native/update';
 import { Modal } from './Dialogs';
 
 type Phase = 'ask' | 'downloading' | 'installing' | 'error';
@@ -9,11 +9,12 @@ type Phase = 'ask' | 'downloading' | 'installing' | 'error';
 export function UpdateDialog({ info, onClose }: { info: UpdateInfo; onClose: () => void }) {
   const [phase, setPhase] = useState<Phase>('ask');
   const [progress, setProgress] = useState<number | null>(0);
+  const [apkPath, setApkPath] = useState<string | null>(null);
 
   const start = async () => {
     setPhase('downloading');
     try {
-      await downloadAndInstall(info.apkUrl, setProgress);
+      setApkPath(await downloadAndInstall(info.apkUrl, setProgress));
       setPhase('installing');
     } catch (e) {
       console.error('update failed', e);
@@ -41,7 +42,8 @@ export function UpdateDialog({ info, onClose }: { info: UpdateInfo; onClose: () 
         )}
         {phase === 'installing' && (
           <p className="muted small-text">
-            נפתח מסך ההתקנה — לחץ "עדכן". בפעם הראשונה אנדרואיד יבקש לאשר התקנה מאפליקציה זו: הגדרות ← "אפשר ממקור זה".
+            ההורדה הסתיימה ונפתח מסך ההתקנה — לחץ "עדכן". בפעם הראשונה אנדרואיד יבקש לאשר התקנה מאפליקציה זו
+            (הגדרות ← "אפשר ממקור זה"), ואז לחץ כאן "התקן".
           </p>
         )}
         {phase === 'error' && <p className="warn">ההורדה בתוך האפליקציה נכשלה. אפשר להוריד דרך הדפדפן.</p>}
@@ -56,7 +58,9 @@ export function UpdateDialog({ info, onClose }: { info: UpdateInfo; onClose: () 
         )}
         {phase === 'installing' && (
           <>
-            <button className="btn primary" onClick={start}>פתח שוב את ההתקנה</button>
+            <button className="btn primary" onClick={() => (apkPath ? openInstaller(apkPath).catch(() => setPhase('error')) : start())}>
+              התקן
+            </button>
             <button className="btn" onClick={onClose}>סגור</button>
           </>
         )}
