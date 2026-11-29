@@ -47,6 +47,15 @@ const toTeamShift = (r: ShiftRowT): TeamShift => ({
   note: r.note ?? undefined,
 });
 
+export interface BusinessRequest {
+  user_id: string;
+  name: string;
+  display_name: string;
+  username: string;
+  status: 'pending' | 'approved' | 'rejected';
+  created_at: string;
+}
+
 export interface Membership {
   businessId: string;
   name: string;
@@ -58,6 +67,7 @@ function teamError(e: { message?: string } | null): Error {
   const m = (e?.message ?? '').toLowerCase();
   if (m.includes('invalid code')) return new Error('קוד הצטרפות לא נמצא');
   if (m.includes('already owns')) return new Error('כבר יש לך עסק');
+  if (m.includes('approval required')) return new Error('פתיחת עסק דורשת אישור — יש לשלוח בקשה');
   if (m.includes('owner cannot join')) return new Error('זה העסק שלך — אין צורך להצטרף');
   if (m.includes('not signed in')) return new Error('יש להתחבר לחשבון קודם');
   if (m.includes('does not exist') || m.includes('could not find')) return new Error('תכונת העסקים עוד לא הופעלה בשרת (חסר SQL)');
@@ -200,6 +210,33 @@ export class TeamService {
     const { data, error } = await this.db.from('month_approvals').select('business_id,month').eq('user_id', this.sync.userId!);
     if (error) return [];
     return (data ?? []).map((r) => `${r.business_id}:${r.month}`);
+  }
+
+  /** The system admin approves who may open a business. */
+  async isAdmin(): Promise<boolean> {
+    const { data } = await this.db.from('app_admins').select('user_id').eq('user_id', this.sync.userId!).maybeSingle();
+    return !!data;
+  }
+
+  async requestBusiness(name: string, displayName: string) {
+    const { error } = await this.db.rpc('request_business', { p_name: name.trim(), p_display_name: displayName });
+    if (error) throw teamError(error);
+  }
+
+  async myRequest(): Promise<BusinessRequest | null> {
+    const { data } = await this.db.from('business_requests').select('*').eq('user_id', this.sync.userId!).maybeSingle();
+    return (data as BusinessRequest | null) ?? null;
+  }
+
+  async listRequests(): Promise<BusinessRequest[]> {
+    const { data, error } = await this.db.from('business_requests').select('*').order('created_at', { ascending: false });
+    if (error) throw teamError(error);
+    return (data ?? []) as BusinessRequest[];
+  }
+
+  async decideRequest(userId: string, approve: boolean) {
+    const { error } = await this.db.rpc('decide_business_request', { p_user: userId, p_approve: approve });
+    if (error) throw teamError(error);
   }
 
   /** Secret for the background pending-count check (owner only). */

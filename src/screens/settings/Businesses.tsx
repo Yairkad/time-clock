@@ -1,9 +1,10 @@
-import { Building2, LogIn, Plus, Users } from 'lucide-react';
+import { Building2, Hourglass, LogIn, Plus, ShieldCheck, Users } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Modal, useDialogs } from '../../components/Dialogs';
 import { Group, Row } from '../../components/SettingsList';
 import { useData, useSync, useTeam } from '../../data/context';
 import type { Employer } from '../../domain/types';
+import type { BusinessRequest } from '../../data/team';
 
 /** Settings group: the business you own (manager) and businesses you joined (employee). */
 export function BusinessesGroup({ go }: { go: (path: string) => void }) {
@@ -12,6 +13,8 @@ export function BusinessesGroup({ go }: { go: (path: string) => void }) {
   const team = useTeam();
   const [dialog, setDialog] = useState<'create' | 'join' | null>(null);
   const [leaving, setLeaving] = useState<Employer | null>(null);
+  const [admin, setAdmin] = useState(false);
+  const [request, setRequest] = useState<BusinessRequest | null>(null);
   const signedIn = !!team && status.state !== 'signed-out' && status.state !== 'disabled';
   const owned = service.settings().business;
   const joined = service.employers().filter((e) => e.businessId);
@@ -27,7 +30,9 @@ export function BusinessesGroup({ go }: { go: (path: string) => void }) {
         if (JSON.stringify(cur ?? null) !== JSON.stringify(next)) void service.updateSettings({ business: next });
       })
       .catch(() => {});
-  }, [signedIn, team, service]);
+    team.isAdmin().then(setAdmin).catch(() => setAdmin(false));
+    team.myRequest().then(setRequest).catch(() => setRequest(null));
+  }, [signedIn, team, service, dialog]);
 
   if (!team) return null;
 
@@ -49,12 +54,27 @@ export function BusinessesGroup({ go }: { go: (path: string) => void }) {
               onClick={() => setLeaving(e)}
             />
           ))}
-          {!owned && <Row icon={Plus} title={<span className="accent-text">פתיחת עסק (מנהל)</span>} onClick={() => setDialog('create')} chevron={false} />}
+          {!owned && request?.status === 'pending' && (
+            <Row icon={Hourglass} color="#d97706" title={`בקשה לפתיחת "${request.name}"`} sub="ממתינה לאישור מנהל המערכת" />
+          )}
+          {!owned && request?.status === 'rejected' && (
+            <Row icon={Hourglass} color="#dc2626" title={`הבקשה לפתיחת "${request.name}" נדחתה`} sub="אפשר לשלוח בקשה חדשה" />
+          )}
+          {!owned && request?.status !== 'pending' && (
+            <Row
+              icon={Plus}
+              title={<span className="accent-text">{admin ? 'פתיחת עסק (מנהל)' : 'בקשה לפתיחת עסק (מנהל)'}</span>}
+              onClick={() => setDialog('create')}
+              chevron={false}
+            />
+          )}
           <Row icon={LogIn} title={<span className="accent-text">הצטרפות לעסק בקוד</span>} onClick={() => setDialog('join')} chevron={false} />
         </>
       )}
+      {admin && <Row icon={ShieldCheck} color="#7c3aed" title="ניהול מערכת" sub="אישור בקשות לפתיחת עסק" onClick={() => go('settings/admin')} />}
       {dialog === 'create' && (
         <CreateDialog
+          admin={admin}
           onClose={() => setDialog(null)}
           onDone={() => {
             setDialog(null);
@@ -68,7 +88,7 @@ export function BusinessesGroup({ go }: { go: (path: string) => void }) {
   );
 }
 
-function CreateDialog({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+function CreateDialog({ admin, onClose, onDone }: { admin: boolean; onClose: () => void; onDone: () => void }) {
   const { service } = useData();
   const team = useTeam()!;
   const { toast } = useDialogs();
@@ -78,6 +98,13 @@ function CreateDialog({ onClose, onDone }: { onClose: () => void; onDone: () => 
     if (!name.trim()) return toast('יש להזין שם עסק', 'error');
     setBusy(true);
     try {
+      if (!admin) {
+        const st = service.settings();
+        await team.requestBusiness(name, st.profileName || st.defaultEmployeeName);
+        toast('הבקשה נשלחה לאישור');
+        onClose();
+        return;
+      }
       const b = await team.createBusiness(name);
       await service.updateSettings({ business: { id: b.id, name: b.name, code: b.join_code } });
       toast('העסק נפתח');
@@ -89,8 +116,11 @@ function CreateDialog({ onClose, onDone }: { onClose: () => void; onDone: () => 
     }
   };
   return (
-    <Modal title="פתיחת עסק" onClose={onClose}>
-      <p className="muted small-text">תקבל קוד הצטרפות לשלוח לעובדים. תראה רק את השעות שהם רושמים אצלך.</p>
+    <Modal title={admin ? 'פתיחת עסק' : 'בקשה לפתיחת עסק'} onClose={onClose}>
+      <p className="muted small-text">
+        {admin ? '' : 'הבקשה תישלח לאישור מנהל המערכת. '}
+        לאחר הפתיחה תקבל קוד הצטרפות לשלוח לעובדים, ותראה רק את השעות שהם רושמים אצלך.
+      </p>
       <div className="form">
         <label>
           שם העסק
@@ -98,7 +128,7 @@ function CreateDialog({ onClose, onDone }: { onClose: () => void; onDone: () => 
         </label>
       </div>
       <div className="actions">
-        <button className="btn primary" disabled={busy} onClick={save}>{busy ? '…' : 'פתיחה'}</button>
+        <button className="btn primary" disabled={busy} onClick={save}>{busy ? '…' : admin ? 'פתיחה' : 'שליחת בקשה'}</button>
         <button className="btn" onClick={onClose}>ביטול</button>
       </div>
     </Modal>

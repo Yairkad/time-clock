@@ -436,3 +436,4 @@ input:disabled { opacity: .6; }
 .review-diff p { margin: 4px 0; }
 .review-diff hr { border: 0; border-top: 1px solid var(--border); margin: 14px 0 6px; }
 .count-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 99px; background: #d97706; color: #fff; font-size: .72rem; font-weight: 800; margin-inline-end: 6px; }
+.req-actions { display: flex; gap: 6px; }
