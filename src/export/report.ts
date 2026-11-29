@@ -7,6 +7,8 @@ import type { Employer, Period, Shift } from '../domain/types';
 
 export interface ReportInput {
   employer: Employer;
+  /** Name printed as the employee. */
+  employeeName: string;
   period: Period;
   /** Closed shifts in the period. */
   shifts: Shift[];
@@ -88,7 +90,7 @@ function summaryRows(input: ReportInput): (string | number)[][] {
 function headerRows(input: ReportInput): (string | number)[][] {
   return [
     ['מעסיק', input.employer.name],
-    ['עובד', input.employer.employeeName],
+    ['עובד', input.employeeName],
     ['תקופה', periodLabel(input.period)],
   ];
 }
@@ -162,7 +164,7 @@ function buildPages(input: ReportInput): HTMLElement[] {
         <h1>דוח שעות עבודה</h1>
         <table class="pdf-meta">
           <tr><th>מעסיק</th><td>${esc(input.employer.name)}</td></tr>
-          <tr><th>עובד</th><td>${esc(input.employer.employeeName || '—')}</td></tr>
+          <tr><th>עובד</th><td>${esc(input.employeeName || '—')}</td></tr>
           <tr><th>תקופה</th><td>${esc(periodLabel(input.period))}</td></tr>
         </table>` : ''}
       <table class="pdf-table">

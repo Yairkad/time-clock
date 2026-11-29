@@ -1,6 +1,7 @@
 import { CalendarDays, Clock, Settings as SettingsIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { SyncBadge } from './components/SyncPanel';
+import { useDialogs } from './components/Dialogs';
 import { useData } from './data/context';
 import { applyPendingActions, clearLegacyNotification, syncNativeState, TimeClock } from './native/timeclock';
 import { isNative } from './native/platform';
@@ -18,14 +19,18 @@ const TABS = [
 ] as const;
 type Tab = (typeof TABS)[number]['id'] | 'stats';
 
-const fromHash = (): Tab => {
-  const h = location.hash.slice(1);
-  return (h === 'stats' || TABS.some((t) => t.id === h) ? h : 'home') as Tab;
+/** Full route, e.g. "settings/employer/<id>"; the first segment is the tab. */
+const fromHash = (): string => {
+  const h = decodeURIComponent(location.hash.slice(1));
+  const root = h.split('/')[0];
+  return root === 'stats' || TABS.some((t) => t.id === root) ? h : 'home';
 };
 
 export function App() {
   const { service } = useData();
-  const [tab, setTab] = useState<Tab>(fromHash);
+  const { toast } = useDialogs();
+  const [route, setRoute] = useState<string>(fromHash);
+  const tab = route.split('/')[0] as Tab;
   const employers = service.employers();
   const activeId = service.employer(service.settings().activeEmployerId)?.id ?? employers[0]?.id ?? '';
   const active = service.activeShift();
@@ -59,24 +64,43 @@ export function App() {
   const [update, setUpdate] = useState<UpdateInfo | null>(null);
   useEffect(() => {
     void checkForUpdate().then(setUpdate);
+    // "בדיקת עדכונים" in settings.
+    const onCheck = async () => {
+      if (isNative()) {
+        const u = await checkForUpdate();
+        if (u) setUpdate(u);
+        else toast('מותקנת הגרסה העדכנית');
+      } else {
+        const reg = await navigator.serviceWorker?.getRegistration();
+        await reg?.update();
+        if (reg?.waiting || reg?.installing) {
+          toast('נמצאה גרסה חדשה — טוען…');
+          setTimeout(() => location.reload(), 1200);
+        } else toast('מותקנת הגרסה העדכנית');
+      }
+    };
+    const handler = () => void onCheck();
+    window.addEventListener('tc-check-update', handler);
+    return () => window.removeEventListener('tc-check-update', handler);
   }, []);
 
   useEffect(() => {
-    const onHash = () => setTab(fromHash());
+    const onHash = () => setRoute(fromHash());
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
 
-  const go = (t: Tab) => {
-    location.hash = t;
-    setTab(t);
+  const go = (r: string) => {
+    location.hash = r;
+    setRoute(r);
+    window.scrollTo(0, 0);
   };
 
   return (
     <div className="app">
       <header className="topbar">
         <div className="brand">
-          שעון נוכחות <SyncBadge onClick={() => go('settings')} />
+          שעון נוכחות <SyncBadge onClick={() => go('settings/profile')} />
         </div>
         {employers.length > 0 && (
           <select
@@ -107,7 +131,7 @@ export function App() {
         {tab === 'home' && <Home goEmployers={() => go('settings')} goStats={() => go('stats')} />}
         {tab === 'stats' && <Stats onBack={() => history.length > 1 ? history.back() : go('home')} />}
         {tab === 'journal' && <Journal />}
-        {tab === 'settings' && <Settings />}
+        {tab === 'settings' && <Settings path={route} go={go} />}
       </main>
       {update && <UpdateDialog info={update} onClose={() => setUpdate(null)} />}
     </div>

@@ -9,6 +9,8 @@
   --text: #1f2937;
   --muted: #6b7280;
   --border: #e5e7eb;
+  --border-soft: #f1f3f5;
+  --hover: #f9fafb;
   --radius: 14px;
   font-family: system-ui, -apple-system, 'Segoe UI', Rubik, Arial, sans-serif;
   color: var(--text);
@@ -275,3 +277,38 @@ input, select { font: inherit; }
 .hbar-track > div { height: 100%; border-radius: 4px; }
 .send-section { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border); }
 .send-section h3 { font-size: .95rem; }
+
+/* ---------- Settings (grouped lists) ---------- */
+.settings2 { display: flex; flex-direction: column; gap: 4px; max-width: 640px; margin: 0 auto; }
+.settings2 h2 { margin: 4px 2px 8px; }
+.sgroup { margin-top: 10px; }
+.sgroup-title { font-size: .8rem; color: var(--muted); font-weight: 600; margin: 0 8px 6px; }
+.sgroup-body { background: var(--card); border-radius: var(--radius); overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+.sgroup-pad { padding: 12px 14px; }
+.srow { display: flex; align-items: center; gap: 12px; width: 100%; padding: 11px 14px; border: 0; background: none; color: inherit; font: inherit; text-align: start; border-top: 1px solid var(--border-soft); }
+.sgroup-body > .srow:first-child { border-top: 0; }
+button.srow { cursor: pointer; }
+button.srow:active { background: var(--hover); }
+.srow-icon { width: 32px; height: 32px; border-radius: 9px; display: flex; align-items: center; justify-content: center; flex: none; }
+.srow-text { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.srow-text small { color: var(--muted); font-size: .8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.srow-title { font-size: .95rem; }
+.srow-chev { color: var(--muted); opacity: .6; flex: none; }
+.danger-text { color: var(--danger); font-weight: 600; }
+.accent-text { color: var(--accent); font-weight: 600; }
+.emp-dot { width: 14px; height: 14px; border-radius: 50%; margin: 0 9px; flex: none; box-shadow: 0 0 0 3px var(--card), 0 0 0 4px var(--border); }
+.profile-card { display: flex; align-items: center; gap: 12px; width: 100%; padding: 14px; border: 0; border-radius: var(--radius); background: var(--card); color: inherit; font: inherit; text-align: start; cursor: pointer; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+.profile-card b { font-size: 1.05rem; }
+.srow-chev-wrap { color: var(--muted); font-size: 1.4rem; opacity: .6; }
+.avatar { border-radius: 50%; background: linear-gradient(135deg, var(--accent-2), var(--accent)); color: #fff; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; flex: none; letter-spacing: .5px; }
+.profile-hero { display: flex; flex-direction: column; align-items: center; gap: 4px; margin: 4px 0 6px; }
+.profile-hero b { font-size: 1.25rem; margin-top: 6px; }
+.subhead { display: flex; flex-direction: column; gap: 2px; }
+.subhead h2 { margin: 2px 2px 4px; }
+.link-back { align-self: flex-start; display: inline-flex; align-items: center; gap: 2px; border: 0; background: none; color: var(--accent); font: inherit; font-size: .95rem; padding: 4px 0; cursor: pointer; }
+.flip { transform: scaleX(-1); }
+.field-label { font-size: .9rem; color: var(--muted); margin-bottom: 6px; }
+.swatches { display: flex; flex-wrap: wrap; gap: 10px; }
+.swatch-btn { width: 34px; height: 34px; border-radius: 50%; border: 0; display: flex; align-items: center; justify-content: center; cursor: pointer; box-shadow: 0 0 0 2px var(--card), 0 0 0 3px transparent; }
+.swatch-btn.on { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--text); }
+.btn.wide { width: 100%; padding: 13px; margin-top: 14px; font-size: 1rem; }

@@ -9,6 +9,9 @@ const SETTINGS_KEY = 'settings';
 export const defaultSettings = (): Settings => ({
   activeEmployerId: null,
   defaultEmployeeName: '',
+  profileName: '',
+  dailyTargetHours: 9,
+  onboarded: false,
   updatedAt: 0,
 });
 
@@ -80,7 +83,8 @@ export class LocalAdapter implements DataAdapter {
     this.emit();
   }
 
-  async putSettings(settings: Settings) {
+  async putSettings(input: Settings) {
+    const settings = { ...defaultSettings(), ...input };
     await this.db.put('meta', settings, SETTINGS_KEY);
     this.snapshot = { ...this.snapshot, settings };
     this.emit();
@@ -102,10 +106,10 @@ export class LocalAdapter implements DataAdapter {
     await Promise.all([
       ...snapshot.employers.map((e) => emp.put(e)),
       ...snapshot.shifts.map((s) => sh.put(s)),
-      tx.objectStore('meta').put(snapshot.settings, SETTINGS_KEY),
+      tx.objectStore('meta').put({ ...defaultSettings(), ...snapshot.settings }, SETTINGS_KEY),
       tx.done,
     ]);
-    this.snapshot = snapshot;
+    this.snapshot = { ...snapshot, settings: { ...defaultSettings(), ...snapshot.settings } };
     this.emit();
   }
 }

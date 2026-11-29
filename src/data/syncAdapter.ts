@@ -34,7 +34,7 @@ const CURSOR_OVERLAP_MS = 10_000;
 // ---- Row mapping ----
 type EmployerRow = {
   id: string; user_id?: string; name: string; employee_name: string; rates: Employer['rates'];
-  contact_email?: string | null; contact_phone?: string | null;
+  contact_email?: string | null; contact_phone?: string | null; color?: string | null;
   created_at: number; updated_at: number; deleted: boolean; server_updated_at?: string;
 };
 type ShiftRow = {
@@ -44,12 +44,12 @@ type ShiftRow = {
 
 const employerToRow = (e: Employer, userId: string): EmployerRow => ({
   id: e.id, user_id: userId, name: e.name, employee_name: e.employeeName, rates: e.rates,
-  contact_email: e.contactEmail ?? null, contact_phone: e.contactPhone ?? null,
+  contact_email: e.contactEmail ?? null, contact_phone: e.contactPhone ?? null, color: e.color ?? null,
   created_at: e.createdAt, updated_at: e.updatedAt, deleted: e.deleted,
 });
 const rowToEmployer = (r: EmployerRow): Employer => ({
   id: r.id, name: r.name, employeeName: r.employee_name, rates: r.rates ?? [],
-  contactEmail: r.contact_email ?? undefined, contactPhone: r.contact_phone ?? undefined,
+  contactEmail: r.contact_email ?? undefined, contactPhone: r.contact_phone ?? undefined, color: r.color ?? undefined,
   createdAt: Number(r.created_at), updatedAt: Number(r.updated_at), deleted: r.deleted,
 });
 const shiftToRow = (s: Shift, userId: string): ShiftRow => ({
@@ -124,8 +124,38 @@ export class SyncAdapter implements DataAdapter {
     await this.markDirty([], shifts.map((s) => s.id));
   }
   async putSettings(settings: Settings) {
-    // Settings (active employer etc.) stay per device.
+    // Most settings stay per device; the profile (name, daily target) follows the account.
+    const prev = this.local.getSnapshot().settings;
     await this.local.putSettings(settings);
+    if (this.client && this.session && (prev.profileName !== settings.profileName || prev.dailyTargetHours !== settings.dailyTargetHours)) {
+      void this.client.auth
+        .updateUser({ data: { display_name: settings.profileName, daily_target_hours: settings.dailyTargetHours } })
+        .catch((e) => console.warn('profile sync failed', e));
+    }
+  }
+
+  /** Changes the password after verifying the current one. */
+  async changePassword(current: string, next: string) {
+    if (!this.client || !this.session?.user.email) throw new Error('יש להתחבר קודם');
+    if (next.length < 6) throw new Error('הסיסמה החדשה חייבת להכיל לפחות 6 תווים');
+    const { error: authError } = await this.client.auth.signInWithPassword({ email: this.session.user.email, password: current });
+    if (authError) throw new Error('הסיסמה הנוכחית שגויה');
+    const { error } = await this.client.auth.updateUser({ password: next });
+    if (error) throw new Error(authMessage(error.message));
+  }
+
+  /** Copies the profile stored on the account into local settings (account wins on sign-in). */
+  private async pullProfile(session: Session) {
+    const meta = (session.user.user_metadata ?? {}) as { display_name?: string; daily_target_hours?: number };
+    const s = this.local.getSnapshot().settings;
+    const patch: Partial<Settings> = {};
+    if (meta.display_name && meta.display_name !== s.profileName) patch.profileName = meta.display_name;
+    if (meta.daily_target_hours && meta.daily_target_hours !== s.dailyTargetHours) patch.dailyTargetHours = meta.daily_target_hours;
+    if (Object.keys(patch).length) await this.local.putSettings({ ...s, ...patch, updatedAt: Date.now() });
+    else if (!meta.display_name && s.profileName && this.client) {
+      // First sign-in with a local name: store it on the account.
+      void this.client.auth.updateUser({ data: { display_name: s.profileName, daily_target_hours: s.dailyTargetHours } }).catch(() => {});
+    }
   }
   /** Restore from backup: imported records win, and records missing from the backup are deleted everywhere. */
   async replaceAll(snapshot: Snapshot) {
@@ -221,6 +251,7 @@ export class SyncAdapter implements DataAdapter {
       }
       await this.saveMeta();
     }
+    await this.pullProfile(session);
     this.channel = this.client!
       .channel('tc-' + uid)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'employers', filter: `user_id=eq.${uid}` }, () => this.sync(300))
@@ -285,12 +316,13 @@ export class SyncAdapter implements DataAdapter {
     // Employers first: shifts reference them.
     for (let i = 0; i < employers.length; i += PAGE) {
       let rows = employers.slice(i, i + PAGE).map((e) => employerToRow(e, uid));
-      if (this.noContactColumns) rows = rows.map(({ contact_email: _e, contact_phone: _p, ...r }) => r);
+      const strip = (rs: EmployerRow[]) => rs.map(({ contact_email: _e, contact_phone: _p, color: _c, ...r }) => r);
+      if (this.noContactColumns) rows = strip(rows);
       let { error } = await this.client!.from('employers').upsert(rows);
-      if (error && !this.noContactColumns && /contact_(email|phone)/.test(error.message)) {
-        // Database not migrated yet: sync without the contact fields.
+      if (error && !this.noContactColumns && /contact_(email|phone)|color/.test(error.message)) {
+        // Database not migrated yet: sync without the newer columns.
         this.noContactColumns = true;
-        ({ error } = await this.client!.from('employers').upsert(rows.map(({ contact_email: _e, contact_phone: _p, ...r }) => r)));
+        ({ error } = await this.client!.from('employers').upsert(strip(rows)));
       }
       if (error) throw error;
     }

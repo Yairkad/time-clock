@@ -4,6 +4,9 @@ import type { DataAdapter } from './adapter';
 
 export class ServiceError extends Error {}
 
+/** Employer colors: fixed order, validated for color-vision deficiency on white. */
+export const EMPLOYER_COLORS = ['#0d9488', '#d97706', '#6366f1', '#db2777', '#65a30d', '#0284c7', '#7c3aed', '#64748b'];
+
 /** Business operations on top of a DataAdapter. */
 export class TimeClockService {
   constructor(private adapter: DataAdapter) {}
@@ -40,7 +43,25 @@ export class TimeClockService {
 
   // ---- Employers ----
 
-  async addEmployer(input: { name: string; employeeName: string; rate: number; contactEmail?: string; contactPhone?: string }): Promise<Employer> {
+  /** Name shown as the employee on reports. */
+  employeeNameFor(e: Employer): string {
+    return this.s.settings.profileName || e.employeeName || this.s.settings.defaultEmployeeName || '';
+  }
+
+  /** Next unused color from the fixed palette. */
+  nextEmployerColor(): string {
+    const used = new Set(this.employers().map((e) => e.color));
+    return EMPLOYER_COLORS.find((c) => !used.has(c)) ?? EMPLOYER_COLORS[this.employers().length % EMPLOYER_COLORS.length];
+  }
+
+  colorOf(e: Employer | undefined): string {
+    if (!e) return EMPLOYER_COLORS[0];
+    if (e.color) return e.color;
+    const i = this.employers().findIndex((x) => x.id === e.id);
+    return EMPLOYER_COLORS[Math.max(0, i) % EMPLOYER_COLORS.length];
+  }
+
+  async addEmployer(input: { name: string; employeeName?: string; rate: number; color?: string; contactEmail?: string; contactPhone?: string }): Promise<Employer> {
     const now = Date.now();
     const e: Employer = {
       id: uuid(),
@@ -48,7 +69,8 @@ export class TimeClockService {
       updatedAt: now,
       deleted: false,
       name: input.name.trim(),
-      employeeName: input.employeeName.trim(),
+      employeeName: input.employeeName?.trim() ?? '',
+      color: input.color ?? this.nextEmployerColor(),
       contactEmail: input.contactEmail?.trim() || undefined,
       contactPhone: input.contactPhone?.trim() || undefined,
       // The first rate applies to all past dates too (useful for retroactive entries).
@@ -61,7 +83,7 @@ export class TimeClockService {
 
   async updateEmployer(
     id: string,
-    input: { name: string; employeeName: string; rate: number; rateFrom: string; contactEmail?: string; contactPhone?: string },
+    input: { name: string; employeeName?: string; rate: number; rateFrom: string; color?: string; contactEmail?: string; contactPhone?: string },
   ) {
     const e = this.employer(id);
     if (!e) throw new ServiceError('המעסיק לא נמצא');
@@ -69,7 +91,8 @@ export class TimeClockService {
     const updated = {
       ...e,
       name: input.name.trim(),
-      employeeName: input.employeeName.trim(),
+      employeeName: input.employeeName?.trim() ?? e.employeeName,
+      color: input.color ?? e.color,
       contactEmail: input.contactEmail?.trim() || undefined,
       contactPhone: input.contactPhone?.trim() || undefined,
       rates,

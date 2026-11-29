@@ -18,6 +18,8 @@ export interface Employer extends BaseRecord {
   employeeName: string;
   /** Rate history, sorted ascending by `from`. */
   rates: RateEntry[];
+  /** Display color (hex) used to tell employers apart. */
+  color?: string;
   /** Where reports are sent (optional). */
   contactEmail?: string;
   contactPhone?: string;
@@ -36,7 +38,14 @@ export interface Shift extends BaseRecord {
 
 export interface Settings {
   activeEmployerId: string | null;
+  /** Legacy: replaced by profileName. */
   defaultEmployeeName: string;
+  /** The user's full name; appears as the employee on reports. */
+  profileName: string;
+  /** Hours that make a full work day (home progress ring). */
+  dailyTargetHours: number;
+  /** Onboarding finished (or skipped). */
+  onboarded: boolean;
   updatedAt: number;
 }
 

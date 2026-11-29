@@ -6,6 +6,7 @@ import { buildPdfBlob, exportCsv, exportPdf, exportXlsx, fileBase, type ReportIn
 import { formatHM, formatMoney, totals } from '../domain/calc';
 import { sendReport } from '../native/sendReport';
 import { Modal, useDialogs } from './Dialogs';
+import { useData } from '../data/context';
 
 /** Export the journal's current period as PDF / Excel / CSV. */
 export function ExportDialog({ employer, period, shifts, onClose }: {
@@ -16,7 +17,9 @@ export function ExportDialog({ employer, period, shifts, onClose }: {
   const [detailed, setDetailed] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const closed = shifts.filter((s) => s.end !== null);
-  const input: ReportInput = { employer, period, shifts: closed, includeWage, detailed };
+  const { service } = useData();
+  const employeeName = service.employeeNameFor(employer);
+  const input: ReportInput = { employer, employeeName, period, shifts: closed, includeWage, detailed };
 
   const run = async (kind: string, fn: () => unknown) => {
     setBusy(kind);
@@ -33,9 +36,9 @@ export function ExportDialog({ employer, period, shifts, onClose }: {
   const send = (target: 'email' | 'whatsapp') =>
     run(target, async () => {
       const t = totals(closed);
-      const subject = `דוח שעות${employer.employeeName ? ` — ${employer.employeeName}` : ''} — ${periodLabel(period)}`;
+      const subject = `דוח שעות${employeeName ? ` — ${employeeName}` : ''} — ${periodLabel(period)}`;
       const text = [
-        `דוח שעות ${periodLabel(period)}${employer.employeeName ? ` — ${employer.employeeName}` : ''}`,
+        `דוח שעות ${periodLabel(period)}${employeeName ? ` — ${employeeName}` : ''}`,
         `סה"כ ${formatHM(t.ms)} שעות · ${t.days} ימי עבודה${includeWage ? ` · ${formatMoney(t.wage)}` : ''}`,
         'הדוח המלא מצורף כ-PDF.',
       ].join('\n');

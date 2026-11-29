@@ -126,3 +126,13 @@ describe('short entries', () => {
     expect(formatHM(end - start)).toBe('23:59');
   });
 });
+
+import { initials } from '../components/Avatar';
+describe('avatar initials', () => {
+  it('uses first letters, avoiding narrow pairs', () => {
+    expect(initials('משה כהן')).toBe('מכ');
+    expect(initials('ישראל ישראלי')).toBe('יש');
+    expect(initials('yair k')).toBe('YK');
+    expect(initials('')).toBe('?');
+  });
+});
