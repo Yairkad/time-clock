@@ -22,6 +22,8 @@ export function ago(iso: string | null | undefined): string {
   return formatDate(Date.parse(iso));
 }
 
+/** Before the server update that adds owner_id, every business has a manager. */
+const hasOwner = (b: AdminBusiness) => (b.owner_id !== undefined ? !!b.owner_id : !!b.owner_username);
 const platformLabel = (p: string) => (p === 'android' ? 'אנדרואיד' : p === 'web' ? 'דפדפן' : p);
 const hm = (iso: string) => new Date(iso).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit', hour12: false });
 
@@ -248,7 +250,7 @@ export function AdminBusinesses({ path, go }: { path: string; go: (r: string) =>
             key={b.id}
             title={<>{b.name}{b.suspended_at && <span className="tag bad">מושבת</span>}{b.pending > 0 && <span className="tag warn">{b.pending} ממתינים</span>}</>}
             sub={[
-              b.owner_id ? b.owner_name || b.owner_username : 'ללא מנהל',
+              hasOwner(b) ? b.owner_name || b.owner_username : 'ללא מנהל',
               `${b.employees} עובדים`,
               b.working_now ? `${b.working_now} בעבודה` : '',
               b.last_activity ? `פעילות ${ago(b.last_activity)}` : 'אין פעילות',
@@ -346,13 +348,13 @@ function BusinessView({ b, onBack, onChanged }: { b: AdminBusiness; onBack: () =
       <Group>
         <Row
           title="מנהל"
-          right={<span className={b.owner_id ? 'muted' : 'accent-text'}>{b.owner_id ? [b.owner_name, b.owner_username].filter(Boolean).join(' · ') : 'הגדרת מנהל'}</span>}
+          right={<span className={hasOwner(b) ? 'muted' : 'accent-text'}>{hasOwner(b) ? [b.owner_name, b.owner_username].filter(Boolean).join(' · ') : 'הגדרת מנהל'}</span>}
           onClick={() => setDialog('owner')}
         />
         <Row title="קוד הצטרפות" right={<span className="muted" dir="ltr">{b.join_code}</span>} />
         <Row title="נפתח" right={<span className="muted">{formatDate(Date.parse(b.created_at))}</span>} />
         <Row title="רישום אחרון" right={<span className="muted">{b.last_activity ? ago(b.last_activity) : 'אין'}</span>} />
-        {b.owner_id && <Row title="המנהל נכנס" right={<span className="muted">{b.owner_last_seen ? ago(b.owner_last_seen) : 'לא ידוע'}</span>} />}
+        {hasOwner(b) && <Row title="המנהל נכנס" right={<span className="muted">{b.owner_last_seen ? ago(b.owner_last_seen) : 'לא ידוע'}</span>} />}
       </Group>
       <Group title={`עובדים · ${active.length}`}>
         {members.loading && <div className="sgroup-pad muted">טוען…</div>}
