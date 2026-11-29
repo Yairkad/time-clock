@@ -13,6 +13,13 @@
     android:paddingTop="6dp"
     android:paddingBottom="6dp">
 
+    <ImageView
+        android:layout_width="28dp"
+        android:layout_height="28dp"
+        android:layout_marginEnd="8dp"
+        android:contentDescription="שעון נוכחות"
+        android:src="@drawable/widget_logo" />
+
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"
