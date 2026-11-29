@@ -66,10 +66,21 @@ export function App() {
     return () => subs.forEach((s) => void s.then((h) => h.remove()));
   }, [service]);
 
-  // Check GitHub Releases for a newer APK once per launch.
+  // Check GitHub Releases for a newer APK on launch and whenever the app returns to the foreground
+  // (at most every 10 minutes), so an open-in-background app still learns about new versions.
   const [update, setUpdate] = useState<UpdateInfo | null>(null);
   useEffect(() => {
-    void checkForUpdate().then(setUpdate);
+    let last = 0;
+    const autoCheck = () => {
+      if (Date.now() - last < 10 * 60_000) return;
+      last = Date.now();
+      void checkForUpdate().then((u) => u && setUpdate((cur) => cur ?? u));
+    };
+    autoCheck();
+    const onVisible = () => document.visibilityState === 'visible' && autoCheck();
+    document.addEventListener('visibilitychange', onVisible);
+    let resumeSub: Promise<{ remove: () => Promise<void> }> | null = null;
+    if (isNative()) resumeSub = import('@capacitor/app').then(({ App: CapApp }) => CapApp.addListener('resume', autoCheck));
     // "בדיקת עדכונים" in settings.
     const onCheck = async () => {
       if (isNative()) {
@@ -87,7 +98,11 @@ export function App() {
     };
     const handler = () => void onCheck();
     window.addEventListener('tc-check-update', handler);
-    return () => window.removeEventListener('tc-check-update', handler);
+    return () => {
+      window.removeEventListener('tc-check-update', handler);
+      document.removeEventListener('visibilitychange', onVisible);
+      void resumeSub?.then((h) => h.remove());
+    };
   }, []);
 
   useEffect(() => {

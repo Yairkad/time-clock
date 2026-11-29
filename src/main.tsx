@@ -10,7 +10,18 @@ import './styles.css';
 import { isNative } from './native/platform';
 
 // The Android app ships its files inside the APK; the service worker is for the browser only.
-if (!isNative()) registerSW({ immediate: true });
+if (!isNative()) {
+  registerSW({
+    immediate: true,
+    onRegisteredSW(_url, reg) {
+      if (!reg) return;
+      // Look for a new version when the tab comes back to the foreground, and hourly.
+      const check = () => void reg.update().catch(() => {});
+      document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && check());
+      setInterval(check, 60 * 60_000);
+    },
+  });
+}
 
 const adapter = new SyncAdapter();
 const root = createRoot(document.getElementById('root')!);
