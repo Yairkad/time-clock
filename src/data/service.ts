@@ -61,7 +61,7 @@ export class TimeClockService {
     return EMPLOYER_COLORS[Math.max(0, i) % EMPLOYER_COLORS.length];
   }
 
-  async addEmployer(input: { name: string; employeeName?: string; rate: number; color?: string; contactEmail?: string; contactPhone?: string }): Promise<Employer> {
+  async addEmployer(input: { name: string; employeeName?: string; rate: number; color?: string; contactEmail?: string; contactPhone?: string; businessId?: string }): Promise<Employer> {
     const now = Date.now();
     const e: Employer = {
       id: uuid(),
@@ -71,6 +71,7 @@ export class TimeClockService {
       name: input.name.trim(),
       employeeName: input.employeeName?.trim() ?? '',
       color: input.color ?? this.nextEmployerColor(),
+      businessId: input.businessId,
       contactEmail: input.contactEmail?.trim() || undefined,
       contactPhone: input.contactPhone?.trim() || undefined,
       // The first rate applies to all past dates too (useful for retroactive entries).
@@ -100,6 +101,13 @@ export class TimeClockService {
     };
     await this.adapter.putEmployers([updated]);
     await this.applyRates(updated);
+  }
+
+  /** Links/unlinks an employer to a business (manager mode). */
+  async setEmployerBusiness(id: string, businessId: string | undefined) {
+    const e = this.employer(id);
+    if (!e) return;
+    await this.adapter.putEmployers([{ ...e, businessId, updatedAt: Date.now() }]);
   }
 
   /** How many entries a rate change from `from` would affect. */

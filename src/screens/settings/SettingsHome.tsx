@@ -6,6 +6,7 @@ import { Group, Row } from '../../components/SettingsList';
 import { useData, useSync } from '../../data/context';
 import { currentRate, formatMoney } from '../../domain/calc';
 import { download } from '../../export/report';
+import { BusinessesGroup } from './Businesses';
 
 export function SettingsHome({ go }: { go: (path: string) => void }) {
   const { service } = useData();
@@ -83,6 +84,8 @@ export function SettingsHome({ go }: { go: (path: string) => void }) {
         ))}
         <Row icon={Plus} title={<span className="accent-text">הוספת מעסיק</span>} onClick={() => go('settings/employer/new')} chevron={false} />
       </Group>
+
+      <BusinessesGroup go={go} />
 
       <Group title="כללי">
         <Row

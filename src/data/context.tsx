@@ -2,17 +2,19 @@ import { createContext, useContext, useEffect, useState, useSyncExternalStore, t
 import type { DataAdapter } from './adapter';
 import { TimeClockService } from './service';
 import type { SyncAdapter } from './syncAdapter';
+import { TeamService } from './team';
 
 interface Ctx {
   adapter: DataAdapter;
   service: TimeClockService;
   sync: SyncAdapter | null;
+  team: TeamService | null;
 }
 
 const DataContext = createContext<Ctx | null>(null);
 
 export function DataProvider({ adapter, sync = null, children }: { adapter: DataAdapter; sync?: SyncAdapter | null; children: ReactNode }) {
-  const [ctx] = useState(() => ({ adapter, sync, service: new TimeClockService(adapter) }));
+  const [ctx] = useState(() => ({ adapter, sync, service: new TimeClockService(adapter), team: sync ? new TeamService(sync) : null }));
   return <DataContext.Provider value={ctx}>{children}</DataContext.Provider>;
 }
 
@@ -61,4 +63,10 @@ export function useSync() {
     () => (sync ? sync.getStatus() : disabled),
   );
   return { sync, status };
+}
+
+/** Team (manager mode) operations; null when cloud sync is not configured. */
+export function useTeam() {
+  const ctx = useContext(DataContext);
+  return ctx?.team ?? null;
 }

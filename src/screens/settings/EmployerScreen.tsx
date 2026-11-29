@@ -48,6 +48,10 @@ export function EmployerScreen({ id, onBack }: { id: string; onBack: () => void 
 
   const remove = async () => {
     if (!employer) return;
+    if (employer.businessId) {
+      toast('מעסיק מנוהל: יש לעזוב את העסק קודם (הגדרות ← עסקים וצוות)', 'error');
+      return;
+    }
     const count = service.shifts(employer.id).length;
     const active = service.activeShift()?.employerId === employer.id;
     const ok = await confirm({
@@ -73,6 +77,7 @@ export function EmployerScreen({ id, onBack }: { id: string; onBack: () => void 
   return (
     <div className="settings2">
       <SubHeader title={employer ? employer.name : 'מעסיק חדש'} onBack={onBack} />
+      {employer?.businessId && <p className="managed-note">מנוהל ע״י העסק — המנהל רואה את השעות שנרשמות כאן.</p>}
 
       <Group title="פרטים">
         <div className="sgroup-pad form">

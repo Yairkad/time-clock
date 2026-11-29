@@ -18,6 +18,8 @@ export interface Employer extends BaseRecord {
   employeeName: string;
   /** Rate history, sorted ascending by `from`. */
   rates: RateEntry[];
+  /** Set when this employer is a business the user joined (manager mode). */
+  businessId?: string;
   /** Display color (hex) used to tell employers apart. */
   color?: string;
   /** Where reports are sent (optional). */
@@ -46,6 +48,8 @@ export interface Settings {
   dailyTargetHours: number;
   /** Onboarding finished (or skipped). */
   onboarded: boolean;
+  /** The business this user owns (manager mode), cached for the Team tab. */
+  business?: { id: string; name: string; code: string } | null;
   updatedAt: number;
 }
 

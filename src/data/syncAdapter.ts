@@ -34,7 +34,7 @@ const CURSOR_OVERLAP_MS = 10_000;
 // ---- Row mapping ----
 type EmployerRow = {
   id: string; user_id?: string; name: string; employee_name: string; rates: Employer['rates'];
-  contact_email?: string | null; contact_phone?: string | null; color?: string | null;
+  contact_email?: string | null; contact_phone?: string | null; color?: string | null; business_id?: string | null;
   created_at: number; updated_at: number; deleted: boolean; server_updated_at?: string;
 };
 type ShiftRow = {
@@ -45,11 +45,13 @@ type ShiftRow = {
 const employerToRow = (e: Employer, userId: string): EmployerRow => ({
   id: e.id, user_id: userId, name: e.name, employee_name: e.employeeName, rates: e.rates,
   contact_email: e.contactEmail ?? null, contact_phone: e.contactPhone ?? null, color: e.color ?? null,
+  business_id: e.businessId ?? null,
   created_at: e.createdAt, updated_at: e.updatedAt, deleted: e.deleted,
 });
 const rowToEmployer = (r: EmployerRow): Employer => ({
   id: r.id, name: r.name, employeeName: r.employee_name, rates: r.rates ?? [],
   contactEmail: r.contact_email ?? undefined, contactPhone: r.contact_phone ?? undefined, color: r.color ?? undefined,
+  businessId: r.business_id ?? undefined,
   createdAt: Number(r.created_at), updatedAt: Number(r.updated_at), deleted: r.deleted,
 });
 const shiftToRow = (s: Shift, userId: string): ShiftRow => ({
@@ -131,7 +133,15 @@ export class SyncAdapter implements DataAdapter {
       void this.client.auth
         .updateUser({ data: { display_name: settings.profileName, daily_target_hours: settings.dailyTargetHours } })
         .catch((e) => console.warn('profile sync failed', e));
+      if (prev.profileName !== settings.profileName) {
+        void this.client.rpc('update_my_display_name', { p_name: settings.profileName }).then(() => {}, () => {});
+      }
     }
+  }
+
+  /** Signed-in user id (null when signed out). */
+  get userId(): string | null {
+    return this.session?.user.id ?? null;
   }
 
   /** Changes the password after verifying the current one. */
@@ -316,10 +326,10 @@ export class SyncAdapter implements DataAdapter {
     // Employers first: shifts reference them.
     for (let i = 0; i < employers.length; i += PAGE) {
       let rows = employers.slice(i, i + PAGE).map((e) => employerToRow(e, uid));
-      const strip = (rs: EmployerRow[]) => rs.map(({ contact_email: _e, contact_phone: _p, color: _c, ...r }) => r);
+      const strip = (rs: EmployerRow[]) => rs.map(({ contact_email: _e, contact_phone: _p, color: _c, business_id: _b, ...r }) => r);
       if (this.noContactColumns) rows = strip(rows);
       let { error } = await this.client!.from('employers').upsert(rows);
-      if (error && !this.noContactColumns && /contact_(email|phone)|color/.test(error.message)) {
+      if (error && !this.noContactColumns && /contact_(email|phone)|color|business_id/.test(error.message)) {
         // Database not migrated yet: sync without the newer columns.
         this.noContactColumns = true;
         ({ error } = await this.client!.from('employers').upsert(strip(rows)));

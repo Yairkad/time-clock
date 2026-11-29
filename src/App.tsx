@@ -1,4 +1,4 @@
-import { CalendarDays, Clock, Settings as SettingsIcon } from 'lucide-react';
+import { CalendarDays, Clock, Settings as SettingsIcon, Users } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { SyncBadge } from './components/SyncPanel';
 import { useDialogs } from './components/Dialogs';
@@ -12,10 +12,12 @@ import { Journal } from './screens/Journal';
 import { Settings } from './screens/Settings';
 import { Stats } from './screens/Stats';
 import { Onboarding } from './screens/Onboarding';
+import { Team } from './screens/Team';
 
 const TABS = [
   { id: 'home', label: 'ראשי', Icon: Clock },
   { id: 'journal', label: 'יומן', Icon: CalendarDays },
+  { id: 'team', label: 'צוות', Icon: Users },
   { id: 'settings', label: 'הגדרות', Icon: SettingsIcon },
 ] as const;
 type Tab = (typeof TABS)[number]['id'] | 'stats';
@@ -136,7 +138,7 @@ export function App() {
       </header>
 
       <nav className="tabs">
-        {TABS.map((t) => (
+        {TABS.filter((t) => t.id !== 'team' || !!service.settings().business).map((t) => (
           <button key={t.id} className={tab === t.id ? 'on' : ''} onClick={() => go(t.id)}>
             <t.Icon className="tab-icon" size={22} strokeWidth={t.id === tab ? 2.4 : 1.8} />
             <span>{t.label}</span>
@@ -149,6 +151,7 @@ export function App() {
         {tab === 'stats' && <Stats onBack={() => history.length > 1 ? history.back() : go('home')} />}
         {tab === 'journal' && <Journal />}
         {tab === 'settings' && <Settings path={route} go={go} />}
+        {tab === 'team' && <Team />}
       </main>
       {update && <UpdateDialog info={update} onClose={() => setUpdate(null)} />}
     </div>
