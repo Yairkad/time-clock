@@ -5,15 +5,52 @@ import { Group, Row, SubHeader } from '../../components/SettingsList';
 import { useTeam } from '../../data/context';
 import type { AdminBusiness, AdminMember, BusinessRequest } from '../../data/team';
 import { formatDate } from '../../domain/calc';
+import { ago, AuditTab, DashboardTab, UsersTab } from './AdminUsers';
 
-/** System admin: approve or reject requests to open a business. */
+type Tab = 'dashboard' | 'businesses' | 'users' | 'audit';
+const TABS: { id: Tab; label: string }[] = [
+  { id: 'dashboard', label: 'לוח בקרה' },
+  { id: 'businesses', label: 'עסקים' },
+  { id: 'users', label: 'משתמשים' },
+  { id: 'audit', label: 'יומן' },
+];
+
+/** System admin: businesses, users, usage and the audit log. */
 export function AdminScreen({ onBack }: { onBack?: () => void }) {
+  const [tab, setTab] = useState<Tab>('dashboard');
+  const [detail, setDetail] = useState(false);
+  return (
+    <div className="settings2">
+      {!detail && (
+        <>
+          {onBack ? <SubHeader title="ניהול מערכת" onBack={onBack} /> : <h2>ניהול מערכת</h2>}
+          <div className="segmented admin-tabs">
+            {TABS.map((t) => (
+              <button key={t.id} className={tab === t.id ? 'on' : ''} onClick={() => setTab(t.id)}>{t.label}</button>
+            ))}
+          </div>
+        </>
+      )}
+      {tab === 'businesses' && <BusinessesTab onDetail={setDetail} />}
+      {tab === 'users' && <UsersTab onDetail={setDetail} />}
+      {tab === 'dashboard' && <DashboardTab go={setTab} />}
+      {tab === 'audit' && <AuditTab />}
+    </div>
+  );
+}
+
+/** Requests to open a business, and all businesses. */
+function BusinessesTab({ onDetail }: { onDetail: (open: boolean) => void }) {
   const team = useTeam();
   const { toast, confirm } = useDialogs();
   const [list, setList] = useState<BusinessRequest[]>([]);
   const [businesses, setBusinesses] = useState<AdminBusiness[]>([]);
   const [loading, setLoading] = useState(true);
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openId, setOpenIdRaw] = useState<string | null>(null);
+  const setOpenId = (id: string | null) => {
+    setOpenIdRaw(id);
+    onDetail(!!id);
+  };
 
   const load = useCallback(async () => {
     if (!team) return;
@@ -55,8 +92,7 @@ export function AdminScreen({ onBack }: { onBack?: () => void }) {
   const who = (r: BusinessRequest) => `${r.display_name || 'ללא שם'} · ${r.username} · ${formatDate(Date.parse(r.created_at))}`;
 
   return (
-    <div className="settings2">
-      {onBack ? <SubHeader title="ניהול מערכת" onBack={onBack} /> : <h2>ניהול מערכת</h2>}
+    <>
       {loading && <p className="muted center">טוען…</p>}
       <Group title={`בקשות ממתינות · ${pending.length}`}>
         {pending.length === 0 && !loading && <div className="sgroup-pad muted">אין בקשות ממתינות.</div>}
@@ -87,6 +123,8 @@ export function AdminScreen({ onBack }: { onBack?: () => void }) {
               `מנהל: ${b.owner_name || b.owner_username}`,
               `${b.employees} עובדים`,
               b.working_now ? `${b.working_now} בעבודה עכשיו` : '',
+              b.last_activity ? `רישום אחרון ${ago(b.last_activity)}` : 'אין רישומים',
+              b.owner_last_seen ? `המנהל נכנס ${ago(b.owner_last_seen)}` : '',
               `קוד ${b.join_code}`,
               `נפתח ${formatDate(Date.parse(b.created_at))}`,
             ].filter(Boolean).join(' · ')}
@@ -103,7 +141,7 @@ export function AdminScreen({ onBack }: { onBack?: () => void }) {
           ))}
         </Group>
       )}
-    </div>
+    </>
   );
 }
 
@@ -180,13 +218,17 @@ function AdminBusinessView({ b, onBack, onChanged }: { b: AdminBusiness; onBack:
       .join(' · ');
 
   return (
-    <div className="settings2">
+    <>
       <SubHeader title={b.name} onBack={onBack} backLabel="ניהול מערכת" />
       {suspended && <p className="managed-note">העסק מושבת מאז {formatDate(Date.parse(b.suspended_at!))}.</p>}
       <Group title="פרטים">
         <Row title="מנהל" sub={[b.owner_name, b.owner_username].filter(Boolean).join(' · ')} />
         <Row title="קוד הצטרפות" sub={b.join_code} />
         <Row title="נפתח" sub={formatDate(Date.parse(b.created_at))} />
+        <Row title="פעילות" sub={[
+          b.last_activity ? `רישום אחרון ${ago(b.last_activity)}` : 'אין רישומים',
+          b.owner_last_seen ? `המנהל נכנס ${ago(b.owner_last_seen)}` : 'המנהל לא נכנס מאז העדכון',
+        ].join(' · ')} />
       </Group>
       <Group title={`עובדים · ${active.length}`}>
         {members === null && <div className="sgroup-pad muted">טוען…</div>}
@@ -212,6 +254,6 @@ function AdminBusinessView({ b, onBack, onChanged }: { b: AdminBusiness; onBack:
         />
         <Row icon={Trash2} color="#dc2626" title="מחיקת העסק" danger onClick={busy ? undefined : remove} chevron={false} />
       </Group>
-    </div>
+    </>
   );
 }

@@ -308,7 +308,11 @@ export class SyncAdapter implements DataAdapter {
         this.setStatus({ state: 'synced' });
       } catch (e) {
         console.error('sync failed', e);
-        this.setStatus({ state: navigator.onLine ? 'error' : 'offline', error: (e as Error).message });
+        const msg = (e as Error).message;
+        this.setStatus({
+          state: navigator.onLine ? 'error' : 'offline',
+          error: /account blocked/i.test(msg) ? 'החשבון נחסם ע״י מנהל המערכת' : msg,
+        });
       }
     })();
     await this.running;
@@ -423,6 +427,7 @@ function displayName(email: string | undefined): string | null {
 
 function authMessage(msg: string): string {
   const m = msg.toLowerCase();
+  if (m.includes('banned')) return 'החשבון נחסם ע״י מנהל המערכת';
   if (m.includes('invalid login')) return 'שם משתמש או סיסמה שגויים';
   if (m.includes('email not confirmed')) return 'יש לכבות את "Confirm email" בהגדרות Supabase';
   if (m.includes('already registered')) return 'שם המשתמש תפוס — יש להתחבר או לבחור שם אחר';

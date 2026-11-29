@@ -108,6 +108,12 @@ export function App() {
         if (a !== !!service.settings().isAdmin) void service.updateSettings({ isAdmin: a });
       })
       .catch(() => {});
+    // Activity and app version for the system admin's view (throttled).
+    const last = Number(localStorage.getItem('tc-presence') || 0);
+    if (Date.now() - last > 30 * 60_000) {
+      localStorage.setItem('tc-presence', String(Date.now()));
+      void team.touchPresence(__APP_VERSION__, isNative() ? 'android' : 'web').catch(() => {});
+    }
     // The owned business may have been opened, suspended or deleted elsewhere.
     void team
       .ownedBusiness()

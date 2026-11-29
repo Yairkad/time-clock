@@ -69,6 +69,7 @@ export interface AdminBusiness {
   suspended_at: string | null;
   owner_name: string;
   owner_username: string;
+  owner_last_seen?: string | null;
   employees: number;
   working_now: number;
   pending: number;
@@ -85,6 +86,47 @@ export interface AdminMember {
   left_at: string | null;
 }
 
+export interface AdminUser {
+  id: string;
+  username: string;
+  display_name: string;
+  created_at: string;
+  last_sign_in_at: string | null;
+  last_seen: string | null;
+  app_version: string;
+  platform: string;
+  blocked: boolean;
+  is_admin: boolean;
+  owned_business: string | null;
+  member_of: string | null;
+  employers: number;
+  entries: number;
+  last_entry: string | null;
+}
+
+export interface AdminStats {
+  users: number;
+  active_7d: number;
+  active_30d: number;
+  new_30d: number;
+  blocked: number;
+  businesses: number;
+  suspended: number;
+  entries_7d: number;
+  entries_30d: number;
+  working_now: number;
+  monthly: { month: string; users: number; entries: number }[] | null;
+  versions: { version: string; platform: string; users: number }[];
+}
+
+export interface AuditEntry {
+  at: string;
+  admin_username: string;
+  action: string;
+  target_name: string;
+  details: string;
+}
+
 export interface Membership {
   businessId: string;
   name: string;
@@ -97,6 +139,8 @@ function teamError(e: { message?: string } | null): Error {
   if (m.includes('invalid code')) return new Error('קוד הצטרפות לא נמצא');
   if (m.includes('already owns')) return new Error('כבר יש לך עסק');
   if (m.includes('approval required')) return new Error('פתיחת עסק דורשת אישור — יש לשלוח בקשה');
+  if (m.includes('cannot block yourself') || m.includes('cannot delete yourself')) return new Error('לא ניתן לבצע פעולה זו על החשבון שלך');
+  if (m.includes('password too short')) return new Error('הסיסמה חייבת להכיל לפחות 6 תווים');
   if (m.includes('business suspended')) return new Error('העסק מושבת כרגע — לא ניתן להצטרף');
   if (m.includes('owner cannot join')) return new Error('זה העסק שלך — אין צורך להצטרף');
   if (m.includes('not signed in')) return new Error('יש להתחבר לחשבון קודם');
@@ -286,6 +330,44 @@ export class TeamService {
   async adminDeleteBusiness(businessId: string) {
     const { error } = await this.db.rpc('admin_delete_business', { p_business: businessId });
     if (error) throw teamError(error);
+  }
+
+  async adminUsers(): Promise<AdminUser[]> {
+    const { data, error } = await this.db.rpc('admin_users');
+    if (error) throw teamError(error);
+    return (data ?? []) as AdminUser[];
+  }
+
+  async adminStats(): Promise<AdminStats | null> {
+    const { data, error } = await this.db.rpc('admin_stats');
+    if (error) throw teamError(error);
+    return ((data ?? [])[0] as AdminStats | undefined) ?? null;
+  }
+
+  async adminAudit(limit = 100): Promise<AuditEntry[]> {
+    const { data, error } = await this.db.rpc('admin_audit_log', { p_limit: limit });
+    if (error) throw teamError(error);
+    return (data ?? []) as AuditEntry[];
+  }
+
+  async adminResetPassword(userId: string, password: string) {
+    const { error } = await this.db.rpc('admin_reset_password', { p_user: userId, p_password: password });
+    if (error) throw teamError(error);
+  }
+
+  async adminSetBlocked(userId: string, blocked: boolean) {
+    const { error } = await this.db.rpc('admin_set_user_blocked', { p_user: userId, p_blocked: blocked });
+    if (error) throw teamError(error);
+  }
+
+  async adminDeleteUser(userId: string) {
+    const { error } = await this.db.rpc('admin_delete_user', { p_user: userId });
+    if (error) throw teamError(error);
+  }
+
+  /** Records that this user opened the app (for the admin's activity and version view). */
+  async touchPresence(version: string, platform: string) {
+    await this.db.rpc('touch_presence', { p_version: version, p_platform: platform });
   }
 
   async decideRequest(userId: string, approve: boolean) {
