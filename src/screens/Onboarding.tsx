@@ -1,5 +1,5 @@
 import { ArrowLeft, Check } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useDialogs } from '../components/Dialogs';
 import { SyncPanel } from '../components/SyncPanel';
 import { useData, useSync } from '../data/context';
@@ -22,6 +22,17 @@ export function Onboarding() {
   const hasEmployers = service.employers().length > 0;
 
   const finish = () => service.updateSettings({ onboarded: true });
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const restore = async (file: File) => {
+    try {
+      await service.importBackup(JSON.parse(await file.text()));
+      await finish();
+      toast('הנתונים שוחזרו');
+    } catch (e) {
+      toast(e instanceof SyntaxError ? 'הקובץ אינו JSON תקין' : (e as Error).message, 'error');
+    }
+  };
 
   // Signing in to an existing account that already has employers completes onboarding.
   useEffect(() => {
@@ -65,6 +76,18 @@ export function Onboarding() {
               יש לי כבר חשבון — התחברות
             </button>
           )}
+          <button className="link" onClick={() => fileRef.current?.click()}>שחזור מקובץ גיבוי</button>
+          <input
+            ref={fileRef}
+            type="file"
+            accept="application/json,.json"
+            hidden
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              e.target.value = '';
+              if (f) void restore(f);
+            }}
+          />
         </div>
       )}
 

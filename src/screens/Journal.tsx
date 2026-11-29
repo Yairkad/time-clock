@@ -1,6 +1,8 @@
-import { Download, Plus, TriangleAlert } from 'lucide-react';
+import { Download, Pencil, Plus, Trash2, TriangleAlert } from 'lucide-react';
 import { Fragment, useState } from 'react';
 import { ExportDialog } from '../components/ExportDialog';
+import { SwipeRow } from '../components/SwipeRow';
+import { useDialogs } from '../components/Dialogs';
 import { PeriodPicker, usePeriod } from '../components/PeriodPicker';
 import { ShiftForm } from '../components/ShiftForm';
 import { SummaryLine } from '../components/SummaryLine';
@@ -14,6 +16,21 @@ export function Journal() {
   const [period, setPeriod] = usePeriod();
   const [form, setForm] = useState<{ shift?: Shift } | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [swiped, setSwiped] = useState<string | null>(null);
+  const { confirm, toast } = useDialogs();
+  const remove = async (s: Shift) => {
+    setSwiped(null);
+    const ok = await confirm({
+      title: 'מחיקת רישום',
+      message: `למחוק את הרישום מ־${formatDate(s.start)} ${toTimeStr(s.start)}?`,
+      confirmText: 'מחיקה',
+      danger: true,
+    });
+    if (ok) {
+      await service.deleteShift(s.id);
+      toast('הרישום נמחק');
+    }
+  };
   const hasActive = !!service.activeShift();
   const now = useNow(30_000, hasActive);
 
@@ -72,17 +89,40 @@ export function Journal() {
                   const overlap = findOverlaps(s, all, now).length > 0;
                   const nextDay = s.end !== null && toDateKey(s.end - 1) !== toDateKey(s.start);
                   return (
-                    <tr key={s.id} className={`entry ${open ? 'open' : ''}`} onClick={() => setForm({ shift: s })} title="לחיצה לעריכה">
-                      <td></td>
-                      <td>
-                        {toTimeStr(s.start)}
-                        {overlap && <TriangleAlert className="dot-warn" size={15} aria-label="חופף לרישום אחר" />}
+                    <tr key={s.id} className={`entry ${open ? 'open' : ''}`}>
+                      <td colSpan={4} className="swipe-cell">
+                        <SwipeRow
+                          open={swiped === s.id}
+                          onOpen={() => setSwiped(s.id)}
+                          onClose={() => setSwiped(null)}
+                          onTap={() => setForm({ shift: s })}
+                          actions={
+                            <>
+                              <button className="swipe-btn edit" onClick={() => { setSwiped(null); setForm({ shift: s }); }}>
+                                <Pencil size={18} /> עריכה
+                              </button>
+                              {!open && (
+                                <button className="swipe-btn del" onClick={() => void remove(s)}>
+                                  <Trash2 size={18} /> מחיקה
+                                </button>
+                              )}
+                            </>
+                          }
+                        >
+                          <div className="cells">
+                            <span></span>
+                            <span>
+                              {toTimeStr(s.start)}
+                              {overlap && <TriangleAlert className="dot-warn" size={15} aria-label="חופף לרישום אחר" />}
+                            </span>
+                            <span>
+                              {open ? <span className="live">עובד…</span> : toTimeStr(s.end!)}
+                              {nextDay && <sup>+1</sup>}
+                            </span>
+                            <span></span>
+                          </div>
+                        </SwipeRow>
                       </td>
-                      <td>
-                        {open ? <span className="live">עובד…</span> : toTimeStr(s.end!)}
-                        {nextDay && <sup>+1</sup>}
-                      </td>
-                      <td></td>
                     </tr>
                   );
                 })}
@@ -98,7 +138,7 @@ export function Journal() {
           </tfoot>
         </table>
       )}
-      {rows.length > 0 && <p className="muted small-text">לחיצה על שורה לעריכה או מחיקה.</p>}
+      {rows.length > 0 && <p className="muted small-text">לחיצה על שורה לעריכה · החלקה שמאלה לעריכה או מחיקה.</p>}
       {exporting && <ExportDialog employer={employer} period={period} shifts={shifts} onClose={() => setExporting(false)} />}
       {form && <ShiftForm employerId={employer.id} shift={form.shift} onClose={() => setForm(null)} />}
     </div>
