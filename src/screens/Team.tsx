@@ -37,7 +37,7 @@ function TeamList({ go }: { go: (p: string) => void }) {
   const [reporting, setReporting] = useState(false);
 
   const load = useCallback(async () => {
-    if (!team || !business) return;
+    if (!team || !business || business.suspended) return;
     try {
       const [d, ls, pc] = await Promise.all([team.teamData(business.id, startOfMonth()), team.lastSeen(business.id), team.pendingCounts(business.id)]);
       setMembers(d.members);
@@ -122,6 +122,18 @@ function TeamList({ go }: { go: (p: string) => void }) {
     const parts = [m.nickname, t ? `החודש ${formatHM(t.ms)}` : 'החודש 0:00'];
     return parts.filter(Boolean).join(' · ');
   };
+
+  if (business?.suspended) {
+    return (
+      <div className="settings2 team">
+        <h2>צוות · {business.name}</h2>
+        <div className="card sgroup-pad">
+          <b>העסק מושבת</b>
+          <p className="muted">מנהל המערכת השבית את העסק. בזמן ההשבתה אין גישה לנתוני הצוות ועובדים חדשים לא יכולים להצטרף. העובדים ממשיכים לרשום שעות כרגיל.</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="settings2 team">

@@ -4,7 +4,7 @@ import { Modal, useDialogs } from '../../components/Dialogs';
 import { Group, Row } from '../../components/SettingsList';
 import { useData, useSync, useTeam } from '../../data/context';
 import type { Employer } from '../../domain/types';
-import type { BusinessRequest } from '../../data/team';
+import { businessSetting, type BusinessRequest } from '../../data/team';
 
 /** Settings group: the business you own (manager) and businesses you joined (employee). */
 export function BusinessesGroup({ go }: { go: (path: string) => void }) {
@@ -26,7 +26,7 @@ export function BusinessesGroup({ go }: { go: (path: string) => void }) {
       .ownedBusiness()
       .then((b) => {
         const cur = service.settings().business;
-        const next = b ? { id: b.id, name: b.name, code: b.join_code } : null;
+        const next = businessSetting(b);
         if (JSON.stringify(cur ?? null) !== JSON.stringify(next)) void service.updateSettings({ business: next });
       })
       .catch(() => {});

@@ -1,9 +1,9 @@
-import { Building2, Check, X } from 'lucide-react';
+import { Ban, Building2, Check, CirclePlay, Trash2, User, X } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { useDialogs } from '../../components/Dialogs';
 import { Group, Row, SubHeader } from '../../components/SettingsList';
 import { useTeam } from '../../data/context';
-import type { AdminBusiness, BusinessRequest } from '../../data/team';
+import type { AdminBusiness, AdminMember, BusinessRequest } from '../../data/team';
 import { formatDate } from '../../domain/calc';
 
 /** System admin: approve or reject requests to open a business. */
@@ -13,6 +13,7 @@ export function AdminScreen({ onBack }: { onBack?: () => void }) {
   const [list, setList] = useState<BusinessRequest[]>([]);
   const [businesses, setBusinesses] = useState<AdminBusiness[]>([]);
   const [loading, setLoading] = useState(true);
+  const [openId, setOpenId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!team) return;
@@ -46,6 +47,9 @@ export function AdminScreen({ onBack }: { onBack?: () => void }) {
     }
   };
 
+  const opened = businesses.find((b) => b.id === openId);
+  if (opened) return <AdminBusinessView b={opened} onBack={() => setOpenId(null)} onChanged={load} />;
+
   const pending = list.filter((r) => r.status === 'pending');
   const done = list.filter((r) => r.status !== 'pending');
   const who = (r: BusinessRequest) => `${r.display_name || 'ללא שם'} · ${r.username} · ${formatDate(Date.parse(r.created_at))}`;
@@ -75,8 +79,10 @@ export function AdminScreen({ onBack }: { onBack?: () => void }) {
         {businesses.map((b) => (
           <Row
             key={b.id}
-            icon={Building2}
-            title={b.name}
+            icon={b.suspended_at ? Ban : Building2}
+            color={b.suspended_at ? '#dc2626' : undefined}
+            title={b.suspended_at ? `${b.name} · מושבת` : b.name}
+            onClick={() => setOpenId(b.id)}
             sub={[
               `מנהל: ${b.owner_name || b.owner_username}`,
               `${b.employees} עובדים`,
@@ -97,6 +103,115 @@ export function AdminScreen({ onBack }: { onBack?: () => void }) {
           ))}
         </Group>
       )}
+    </div>
+  );
+}
+
+/** One business: its members, suspend/resume and delete. */
+function AdminBusinessView({ b, onBack, onChanged }: { b: AdminBusiness; onBack: () => void; onChanged: () => Promise<void> }) {
+  const team = useTeam();
+  const { toast, confirm } = useDialogs();
+  const [members, setMembers] = useState<AdminMember[] | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!team) return;
+    team.adminBusinessMembers(b.id).then(setMembers).catch((e) => {
+      setMembers([]);
+      toast((e as Error).message, 'error');
+    });
+  }, [team, b.id, toast]);
+
+  const suspended = !!b.suspended_at;
+
+  const toggle = async () => {
+    const ok = await confirm({
+      title: suspended ? 'הפעלת העסק מחדש' : 'השבתת העסק',
+      message: suspended
+        ? `להפעיל מחדש את "${b.name}"? המנהל יקבל שוב גישה לצוות ולנתונים.`
+        : `להשבית את "${b.name}"? המנהל לא יראה את הצוות ולא יוכל לאשר, ועובדים חדשים לא יוכלו להצטרף. העובדים ממשיכים לרשום שעות, ואפשר להפעיל מחדש בכל עת.`,
+      confirmText: suspended ? 'הפעלה' : 'השבתה',
+      danger: !suspended,
+    });
+    if (!ok || !team) return;
+    setBusy(true);
+    try {
+      await team.adminSetSuspended(b.id, !suspended);
+      toast(suspended ? 'העסק הופעל מחדש' : 'העסק הושבת');
+      await onChanged();
+    } catch (e) {
+      toast((e as Error).message, 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const remove = async () => {
+    const ok = await confirm({
+      title: 'מחיקת העסק',
+      message: (
+        <>
+          <p>למחוק לצמיתות את "{b.name}"?</p>
+          <p>העסק, החברויות, האישורים והתעריפים של המנהל יימחקו. כל עובד נשאר עם השעות שלו כמעסיק פרטי רגיל.</p>
+        </>
+      ),
+      checkboxLabel: 'אני מבין/ה שלא ניתן לשחזר את העסק',
+      confirmText: 'מחיקה סופית',
+      danger: true,
+    });
+    if (!ok || !team) return;
+    setBusy(true);
+    try {
+      await team.adminDeleteBusiness(b.id);
+      toast('העסק נמחק');
+      onBack();
+      await onChanged();
+    } catch (e) {
+      toast((e as Error).message, 'error');
+      setBusy(false);
+    }
+  };
+
+  const active = (members ?? []).filter((m) => m.status === 'active');
+  const left = (members ?? []).filter((m) => m.status !== 'active');
+  const memberSub = (m: AdminMember) =>
+    [m.nickname, m.username, m.status === 'active' ? `הצטרף ${formatDate(Date.parse(m.joined_at))}` : m.left_at ? `עזב ${formatDate(Date.parse(m.left_at))}` : 'עזב']
+      .filter(Boolean)
+      .join(' · ');
+
+  return (
+    <div className="settings2">
+      <SubHeader title={b.name} onBack={onBack} backLabel="ניהול מערכת" />
+      {suspended && <p className="managed-note">העסק מושבת מאז {formatDate(Date.parse(b.suspended_at!))}.</p>}
+      <Group title="פרטים">
+        <Row title="מנהל" sub={[b.owner_name, b.owner_username].filter(Boolean).join(' · ')} />
+        <Row title="קוד הצטרפות" sub={b.join_code} />
+        <Row title="נפתח" sub={formatDate(Date.parse(b.created_at))} />
+      </Group>
+      <Group title={`עובדים · ${active.length}`}>
+        {members === null && <div className="sgroup-pad muted">טוען…</div>}
+        {members !== null && active.length === 0 && <div className="sgroup-pad muted">אין עובדים פעילים.</div>}
+        {active.map((m) => (
+          <Row key={m.user_id} icon={User} title={m.display_name || m.username} sub={memberSub(m)} />
+        ))}
+      </Group>
+      {left.length > 0 && (
+        <Group title={`עזבו · ${left.length}`}>
+          {left.map((m) => (
+            <Row key={m.user_id} icon={User} title={m.display_name || m.username} sub={memberSub(m)} />
+          ))}
+        </Group>
+      )}
+      <Group title="פעולות">
+        <Row
+          icon={suspended ? CirclePlay : Ban}
+          color={suspended ? '#0d9488' : '#d97706'}
+          title={suspended ? 'הפעלה מחדש' : 'השבתת העסק'}
+          onClick={busy ? undefined : toggle}
+          chevron={false}
+        />
+        <Row icon={Trash2} color="#dc2626" title="מחיקת העסק" danger onClick={busy ? undefined : remove} chevron={false} />
+      </Group>
     </div>
   );
 }

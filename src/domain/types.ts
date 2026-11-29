@@ -59,7 +59,7 @@ export interface Settings {
   /** How the user said they use the app (onboarding). */
   role?: 'self' | 'employee' | 'manager';
   /** The business this user owns (manager mode), cached for the Team tab. */
-  business?: { id: string; name: string; code: string } | null;
+  business?: { id: string; name: string; code: string; suspended?: boolean } | null;
   /** Months approved (locked) by managers, as "businessId:YYYY-MM". */
   lockedMonths?: string[];
   updatedAt: number;

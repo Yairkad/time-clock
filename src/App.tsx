@@ -17,6 +17,7 @@ import { navItems } from './nav';
 import { Sidebar } from './components/Sidebar';
 import { useDesktop } from './useDesktop';
 import { Team } from './screens/Team';
+import { businessSetting } from './data/team';
 
 type Tab = 'home' | 'journal' | 'team' | 'admin' | 'stats' | 'settings';
 
@@ -105,6 +106,14 @@ export function App() {
       .isAdmin()
       .then((a) => {
         if (a !== !!service.settings().isAdmin) void service.updateSettings({ isAdmin: a });
+      })
+      .catch(() => {});
+    // The owned business may have been opened, suspended or deleted elsewhere.
+    void team
+      .ownedBusiness()
+      .then((b) => {
+        const next = businessSetting(b);
+        if (JSON.stringify(service.settings().business ?? null) !== JSON.stringify(next)) void service.updateSettings({ business: next });
       })
       .catch(() => {});
   }, [team, syncStatus.state, service]);

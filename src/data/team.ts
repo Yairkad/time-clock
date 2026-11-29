@@ -6,7 +6,12 @@ export interface Business {
   name: string;
   join_code: string;
   owner_id: string;
+  suspended_at?: string | null;
 }
+
+/** Settings shape of the owned business. */
+export const businessSetting = (b: Business | null) =>
+  b ? { id: b.id, name: b.name, code: b.join_code, ...(b.suspended_at ? { suspended: true } : {}) } : null;
 
 export interface Member {
   user_id: string;
@@ -61,12 +66,23 @@ export interface AdminBusiness {
   name: string;
   join_code: string;
   created_at: string;
+  suspended_at: string | null;
   owner_name: string;
   owner_username: string;
   employees: number;
   working_now: number;
   pending: number;
   last_activity: string | null;
+}
+
+export interface AdminMember {
+  user_id: string;
+  display_name: string;
+  nickname: string;
+  username: string;
+  status: 'active' | 'left';
+  joined_at: string;
+  left_at: string | null;
 }
 
 export interface Membership {
@@ -81,6 +97,7 @@ function teamError(e: { message?: string } | null): Error {
   if (m.includes('invalid code')) return new Error('קוד הצטרפות לא נמצא');
   if (m.includes('already owns')) return new Error('כבר יש לך עסק');
   if (m.includes('approval required')) return new Error('פתיחת עסק דורשת אישור — יש לשלוח בקשה');
+  if (m.includes('business suspended')) return new Error('העסק מושבת כרגע — לא ניתן להצטרף');
   if (m.includes('owner cannot join')) return new Error('זה העסק שלך — אין צורך להצטרף');
   if (m.includes('not signed in')) return new Error('יש להתחבר לחשבון קודם');
   if (m.includes('does not exist') || m.includes('could not find')) return new Error('תכונת העסקים עוד לא הופעלה בשרת (חסר SQL)');
@@ -99,7 +116,7 @@ export class TeamService {
 
   /** The business this user owns, if any. */
   async ownedBusiness(): Promise<Business | null> {
-    const { data, error } = await this.db.from('businesses').select('id,name,join_code,owner_id').eq('owner_id', this.sync.userId!).maybeSingle();
+    const { data, error } = await this.db.from('businesses').select('*').eq('owner_id', this.sync.userId!).maybeSingle();
     if (error) throw teamError(error);
     return data as Business | null;
   }
@@ -252,6 +269,23 @@ export class TeamService {
     const { data, error } = await this.db.rpc('admin_businesses');
     if (error) throw teamError(error);
     return (data ?? []) as AdminBusiness[];
+  }
+
+  async adminBusinessMembers(businessId: string): Promise<AdminMember[]> {
+    const { data, error } = await this.db.rpc('admin_business_members', { p_business: businessId });
+    if (error) throw teamError(error);
+    return (data ?? []) as AdminMember[];
+  }
+
+  async adminSetSuspended(businessId: string, suspended: boolean) {
+    const { error } = await this.db.rpc('admin_set_business_suspended', { p_business: businessId, p_suspended: suspended });
+    if (error) throw teamError(error);
+  }
+
+  /** Deletes the business; employees keep their hours as a personal employer. */
+  async adminDeleteBusiness(businessId: string) {
+    const { error } = await this.db.rpc('admin_delete_business', { p_business: businessId });
+    if (error) throw teamError(error);
   }
 
   async decideRequest(userId: string, approve: boolean) {
