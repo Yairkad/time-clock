@@ -366,3 +366,13 @@ button.srow:active { background: var(--hover); }
   .bar-chart text { fill: var(--muted); }
   .emp-dot { box-shadow: 0 0 0 3px var(--card), 0 0 0 4px var(--border); }
 }
+
+/* Progress ring */
+.ring { position: relative; margin: 10px auto 6px; }
+.ring svg { display: block; }
+.ring-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+.ring .timer { font-size: clamp(2.1rem, 10vw, 2.6rem); margin: 2px 0; }
+.ring-label { color: var(--muted); font-size: .85rem; }
+.ring-sub { color: var(--muted); font-size: .85rem; font-variant-numeric: tabular-nums; }
+.ring-total { font-size: 2rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.over { color: #d97706; font-weight: 600; }

@@ -1,5 +1,6 @@
 import { ChevronLeft, TriangleAlert } from 'lucide-react';
 import { BarChart } from '../components/BarChart';
+import { ProgressRing } from '../components/ProgressRing';
 import { dailyPoints } from '../domain/stats';
 import { useState } from 'react';
 import { OverlapList } from '../components/ShiftForm';
@@ -40,6 +41,9 @@ export function Home({ goEmployers, goStats }: { goEmployers: () => void; goStat
   const otherEmployer = activeElsewhere && service.employer(activeElsewhere.employerId);
   const shifts = service.shifts(employer.id);
   const today = totals(shifts.filter((s) => inPeriod(s, todayPeriod())));
+  // Today's hours for the ring: closed entries + the running one.
+  const targetMs = (service.settings().dailyTargetHours || 9) * 3_600_000;
+  const todayMsLive = today.ms + (activeHere && inPeriod(activeHere, todayPeriod()) ? durationMs(activeHere, now) : 0);
   const month = totals(shifts.filter((s) => inPeriod(s, currentMonthPeriod())));
 
   const start = async () => {
@@ -95,18 +99,26 @@ export function Home({ goEmployers, goStats }: { goEmployers: () => void; goStat
         </div>
         {activeHere ? (
           <>
-            <div className="clock-start">
-              התחלת: <b>{toTimeStr(activeHere.start)}</b>
-            </div>
-            <div className="timer" aria-live="off">{formatHMS(durationMs(activeHere, now))}</div>
+            <ProgressRing fraction={todayMsLive / targetMs} color={service.colorOf(employer)}>
+              <div className="ring-label">התחלת ב־{toTimeStr(activeHere.start)}</div>
+              <div className="timer" aria-live="off">{formatHMS(durationMs(activeHere, now))}</div>
+              <div className="ring-sub">
+                היום {formatHM(todayMsLive)} מתוך {formatHM(targetMs)}
+              </div>
+            </ProgressRing>
             <div className="clock-wage">
               שכר מצטבר: <b>{formatMoney(wage(activeHere, now))}</b>
+              {todayMsLive > targetMs && <span className="over"> · +{formatHM(todayMsLive - targetMs)} מעבר ליעד</span>}
             </div>
             <button className="big-btn stop" onClick={end} disabled={busy}>סיום</button>
           </>
         ) : (
           <>
-            <div className="clock-idle">לא בעבודה כרגע</div>
+            <ProgressRing fraction={todayMsLive / targetMs} color={service.colorOf(employer)} size={190}>
+              <div className="ring-label">לא בעבודה</div>
+              <div className="ring-total">{formatHM(todayMsLive)}</div>
+              <div className="ring-sub">היום מתוך {formatHM(targetMs)}</div>
+            </ProgressRing>
             <div className="clock-rate">תעריף: {formatMoney(currentRate(employer))} לשעה</div>
             {activeElsewhere && (
               <div className="warn">
