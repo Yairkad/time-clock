@@ -8,6 +8,7 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.SystemClock;
 import android.view.View;
 import android.widget.RemoteViews;
@@ -94,9 +95,19 @@ final class TimeClockNative {
         AppWidgetManager mgr = AppWidgetManager.getInstance(c);
         int[] ids = mgr.getAppWidgetIds(new ComponentName(c, TimeClockWidget.class));
         if (ids == null || ids.length == 0) return;
+        for (int id : ids) {
+            // Short widgets (e.g. 2x1) get the one-row layout so the button always fits.
+            Bundle opts = mgr.getAppWidgetOptions(id);
+            int minHeight = opts == null ? 0 : opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0);
+            int layout = minHeight > 0 && minHeight < 100 ? R.layout.widget_timeclock_small : R.layout.widget_timeclock;
+            mgr.updateAppWidget(id, buildWidget(c, layout));
+        }
+    }
+
+    private static RemoteViews buildWidget(Context c, int layout) {
         long start = TimeClockStore.activeStart(c);
         boolean active = start > 0;
-        RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_timeclock);
+        RemoteViews v = new RemoteViews(c.getPackageName(), layout);
         v.setTextViewText(R.id.widget_employer, active ? TimeClockStore.activeEmployerName(c) : TimeClockStore.employerName(c));
         if (active) {
             long base = SystemClock.elapsedRealtime() - (System.currentTimeMillis() - start);
@@ -104,7 +115,7 @@ final class TimeClockNative {
             v.setViewVisibility(R.id.widget_timer, View.VISIBLE);
             v.setViewVisibility(R.id.widget_idle, View.GONE);
             v.setTextViewText(R.id.widget_since, "מ־" + timeLabel(start));
-            v.setViewVisibility(R.id.widget_since, View.VISIBLE);
+            v.setViewVisibility(R.id.widget_since, layout == R.layout.widget_timeclock ? View.VISIBLE : View.GONE);
             v.setTextViewText(R.id.widget_button, "סיום");
             v.setInt(R.id.widget_button, "setBackgroundResource", R.drawable.widget_btn_stop);
             v.setOnClickPendingIntent(R.id.widget_button, actionIntent(c, ACTION_STOP, 21));
@@ -118,6 +129,6 @@ final class TimeClockNative {
             v.setOnClickPendingIntent(R.id.widget_button, actionIntent(c, ACTION_START, 22));
         }
         v.setOnClickPendingIntent(R.id.widget_root, openAppIntent(c));
-        mgr.updateAppWidget(ids, v);
+        return v;
     }
 }
