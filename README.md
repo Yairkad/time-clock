@@ -25,7 +25,7 @@ src/export/     PDF / XLSX / CSV (UTF-8 BOM)
 לכל רשומה: `id` (UUID), `createdAt`, `updatedAt`, `deleted` (מחיקה רכה) — בסיס ל-Last-Write-Wins בסנכרון.
 
 ## ענן (Supabase)
-1. להריץ ב-SQL Editor לפי הסדר: `supabase/schema.sql`, `manager-phase1.sql`, `manager-phase2.sql`, `manager-phase3.sql`, `manager-phase4.sql` (בשורה האחרונה של phase4: שם המשתמש של מנהל המערכת). כולם בטוחים להרצה חוזרת.
+1. להריץ ב-SQL Editor לפי הסדר: `supabase/schema.sql`, `manager-phase1.sql`, `manager-phase2.sql`, `manager-phase3.sql`, `manager-phase4.sql` (בשורה האחרונה של phase4: שם המשתמש של מנהל המערכת), `manager-phase5.sql`. כולם בטוחים להרצה חוזרת.
 2. להגדיר את ה-Publishable key ב-`src/config.ts` (או `VITE_SUPABASE_KEY` בזמן build).
 3. Authentication → Sign In / Providers → Email: לכבות את "Confirm email".
    ההתחברות היא בשם משתמש + סיסמה; שם המשתמש ממופה לכתובת פנימית `user@timeclock.local` (לא נשלחים מיילים).
