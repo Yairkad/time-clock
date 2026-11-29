@@ -2,12 +2,15 @@ import { Download, Lock, Pencil, Plus, Trash2, TriangleAlert } from 'lucide-reac
 import { Fragment, useState } from 'react';
 import { ExportDialog } from '../components/ExportDialog';
 import { SwipeRow } from '../components/SwipeRow';
+import { useDesktop } from '../useDesktop';
 import { useDialogs } from '../components/Dialogs';
 import { PeriodPicker, usePeriod } from '../components/PeriodPicker';
 import { ShiftForm } from '../components/ShiftForm';
 import { SummaryLine } from '../components/SummaryLine';
 import { useActiveEmployer, useData, useNow } from '../data/context';
-import { findOverlaps, formatDate, formatHM, groupByDay, inPeriod, toDateKey, toTimeStr, totals, weekdayHe } from '../domain/calc';
+import {
+  type Totals, currentRate, findOverlaps, formatDate, formatDecimalHours, formatHM, formatMoney, groupByDay, inPeriod, periodLabel, toDateKey, toTimeStr, totals, weekdayHe,
+} from '../domain/calc';
 import type { Shift } from '../domain/types';
 
 export function Journal() {
@@ -17,6 +20,7 @@ export function Journal() {
   const [form, setForm] = useState<{ shift?: Shift } | null>(null);
   const [exporting, setExporting] = useState(false);
   const [swiped, setSwiped] = useState<string | null>(null);
+  const desktop = useDesktop();
   const { confirm, toast } = useDialogs();
   const remove = async (s: Shift) => {
     setSwiped(null);
@@ -67,6 +71,8 @@ export function Journal() {
       </div>
       <PeriodPicker value={period} onChange={setPeriod} />
 
+      <div className="journal-grid">
+      <div className="journal-main">
       {rows.length === 0 ? (
         <div className="empty small">אין רישומים בתקופה זו.</div>
       ) : (
@@ -129,6 +135,12 @@ export function Journal() {
                               {s.approval === 'pending' && <span className="flag pending">ממתין לאישור</span>}
                               {s.managerEdited && s.approval !== 'pending' && <span className="flag edited">תוקן ע״י המנהל</span>}
                               {service.isLocked(s.employerId, s.start) && <Lock size={13} className="flag-lock" aria-label="חודש מאושר" />}
+                              {desktop && !service.isLocked(s.employerId, s.start) && (
+                                <span className="row-acts" onClick={(e) => e.stopPropagation()}>
+                                  <button className="icon-btn" aria-label="עריכה" onClick={() => setForm({ shift: s })}><Pencil size={16} /></button>
+                                  {!open && <button className="icon-btn" aria-label="מחיקה" onClick={() => void remove(s)}><Trash2 size={16} /></button>}
+                                </span>
+                              )}
                             </span>
                           </div>
                         </SwipeRow>
@@ -148,9 +160,30 @@ export function Journal() {
           </tfoot>
         </table>
       )}
-      {rows.length > 0 && <p className="muted small-text">לחיצה על שורה לעריכה · החלקה שמאלה לעריכה או מחיקה.</p>}
+      {rows.length > 0 && (
+        <p className="muted small-text">{desktop ? 'לחיצה על שורה לעריכה.' : 'לחיצה על שורה לעריכה · החלקה שמאלה לעריכה או מחיקה.'}</p>
+      )}
+      </div>
+      {desktop && <JournalSide t={totals(shifts)} rate={currentRate(employer)} label={periodLabel(period)} />}
+      </div>
       {exporting && <ExportDialog employer={employer} period={period} shifts={shifts} onClose={() => setExporting(false)} />}
       {form && <ShiftForm employerId={employer.id} shift={form.shift} onClose={() => setForm(null)} />}
     </div>
+  );
+}
+
+/** Desktop: summary panel beside the table. */
+function JournalSide({ t, rate, label }: { t: Totals; rate: number; label: string }) {
+  const avg = t.days ? t.ms / t.days : 0;
+  return (
+    <aside className="card journal-side">
+      <b>סיכום · {label}</b>
+      <div className="js-big">{formatHM(t.ms)}</div>
+      <small className="muted">שעות ({formatDecimalHours(t.ms)})</small>
+      <div className="js-kv"><span>ימי עבודה</span><b>{t.days}</b></div>
+      <div className="js-kv"><span>ממוצע ליום</span><b>{formatHM(avg)}</b></div>
+      <div className="js-kv"><span>תעריף נוכחי</span><b>{formatMoney(rate)}</b></div>
+      <div className="js-kv total"><span>לתשלום</span><b>{formatMoney(t.wage)}</b></div>
+    </aside>
   );
 }

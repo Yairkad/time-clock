@@ -13,6 +13,8 @@ import { Journal } from './screens/Journal';
 import { Settings } from './screens/Settings';
 import { Stats } from './screens/Stats';
 import { Onboarding } from './screens/Onboarding';
+import { Sidebar } from './components/Sidebar';
+import { useDesktop } from './useDesktop';
 import { Team } from './screens/Team';
 
 const TABS = [
@@ -33,6 +35,7 @@ const fromHash = (): string => {
 export function App() {
   const { service } = useData();
   const { toast } = useDialogs();
+  const desktop = useDesktop();
   const [onboarding] = useState(() => service.employers().length === 0 && !service.settings().onboarded);
   const [route, setRoute] = useState<string>(fromHash);
   const tab = route.split('/')[0] as Tab;
@@ -167,6 +170,26 @@ export function App() {
     );
   }
 
+  const screen = (
+    <>
+      {tab === 'home' && <Home goEmployers={() => go('settings/employer/new')} goStats={() => go('stats')} goTeam={() => go('team')} goJournal={() => go('journal')} />}
+      {tab === 'stats' && <Stats onBack={() => history.length > 1 ? history.back() : go('home')} />}
+      {tab === 'journal' && <Journal />}
+      {tab === 'settings' && <Settings path={route} go={go} />}
+      {tab === 'team' && <Team path={route} go={go} />}
+    </>
+  );
+
+  if (desktop) {
+    return (
+      <div className="app desk">
+        <Sidebar tab={tab} go={go} activeId={activeId} onEmployer={(id) => void service.updateSettings({ activeEmployerId: id })} />
+        <main className="content desk-main">{screen}</main>
+        {update && <UpdateDialog info={update} onClose={() => setUpdate(null)} />}
+      </div>
+    );
+  }
+
   return (
     <div className="app">
       <header className="topbar">
@@ -201,13 +224,7 @@ export function App() {
         ))}
       </nav>
 
-      <main className="content">
-        {tab === 'home' && <Home goEmployers={() => go('settings/employer/new')} goStats={() => go('stats')} goTeam={() => go('team')} />}
-        {tab === 'stats' && <Stats onBack={() => history.length > 1 ? history.back() : go('home')} />}
-        {tab === 'journal' && <Journal />}
-        {tab === 'settings' && <Settings path={route} go={go} />}
-        {tab === 'team' && <Team path={route} go={go} />}
-      </main>
+      <main className="content">{screen}</main>
       {update && <UpdateDialog info={update} onClose={() => setUpdate(null)} />}
     </div>
   );

@@ -8,11 +8,16 @@ import { SummaryLine } from '../components/SummaryLine';
 import { useDialogs } from '../components/Dialogs';
 import { useActiveEmployer, useData, useNow } from '../data/context';
 import {
-  currentMonthPeriod, currentRate, durationMs, formatHM, formatHMS, formatMoney, inPeriod,
-  todayPeriod, toTimeStr, totals, wage,
+  currentMonthPeriod, currentRate, durationMs, formatDate, formatHM, formatHMS, formatMoney, inPeriod, toTimeStr, todayPeriod, totals, wage, weekdayHe,
 } from '../domain/calc';
 
-export function Home({ goEmployers, goStats, goTeam }: { goEmployers: () => void; goStats: () => void; goTeam: () => void }) {
+/** Sunday 00:00 of the current week (Israeli week). */
+function startOfWeek(): number {
+  const d = new Date();
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() - d.getDay()).getTime();
+}
+
+export function Home({ goEmployers, goStats, goTeam, goJournal }: { goEmployers: () => void; goStats: () => void; goTeam: () => void; goJournal?: () => void }) {
   const { service } = useData();
   const { toast, confirm } = useDialogs();
   const employer = useActiveEmployer();
@@ -56,6 +61,10 @@ export function Home({ goEmployers, goStats, goTeam }: { goEmployers: () => void
   const otherEmployer = activeElsewhere && service.employer(activeElsewhere.employerId);
   const shifts = service.shifts(employer.id);
   const today = totals(shifts.filter((s) => inPeriod(s, todayPeriod())));
+  const week = totals(shifts.filter((s) => s.start >= startOfWeek()));
+  const recent = shifts.slice(0, 6);
+  const liveMs = activeHere ? durationMs(activeHere, now) : 0;
+  const liveWage = activeHere ? wage(activeHere, now) : 0;
   // Today's hours for the ring: closed entries + the running one.
   const targetMs = (service.settings().dailyTargetHours || 9) * 3_600_000;
   const todayMsLive = today.ms + (activeHere && inPeriod(activeHere, todayPeriod()) ? durationMs(activeHere, now) : 0);
@@ -107,6 +116,7 @@ export function Home({ goEmployers, goStats, goTeam }: { goEmployers: () => void
 
   return (
     <div className="home">
+      <div className="home-a">
       <section className="clock card">
         <div className="clock-employer">
           <span className="emp-dot-inline" style={{ background: service.colorOf(employer) }} />
@@ -148,7 +158,27 @@ export function Home({ goEmployers, goStats, goTeam }: { goEmployers: () => void
         )}
       </section>
 
-      <div className="card home-summary">
+      </div>
+      <div className="home-b">
+      {/* Desktop: three stat cards; phone keeps the compact summary below. */}
+      <div className="stat-row desk-only">
+        {(
+          [
+            ['היום', today],
+            ['השבוע', week],
+            ['החודש', month],
+          ] as const
+        ).map(([label, t]) => (
+          // The dashboard cards include the running entry.
+          <div className="card stat-card" key={label}>
+            <small>{label}</small>
+            <b>{formatHM(t.ms + liveMs)}</b>
+            <span>{formatMoney(t.wage + liveWage)}</span>
+          </div>
+        ))}
+      </div>
+
+      <div className="card home-summary mobile-only">
         <SummaryLine t={today} label="היום:" showDays={false} />
         <SummaryLine t={month} label="החודש:" />
         {activeHere && <p className="muted small-text">* רישום פעיל ייכלל בסיכום לאחר הסיום.</p>}
@@ -167,6 +197,22 @@ export function Home({ goEmployers, goStats, goTeam }: { goEmployers: () => void
           hint="לחיצה לפתיחת סטטיסטיקה מלאה"
         />
       </button>
+
+      <section className="card recent desk-only">
+        <div className="chart-card-head">
+          <h3>רישומים אחרונים</h3>
+          {goJournal && <button className="link-like" onClick={goJournal}>ליומן <ChevronLeft size={16} /></button>}
+        </div>
+        {recent.length === 0 && <p className="muted small-text">אין רישומים עדיין.</p>}
+        {recent.map((r) => (
+          <div className="recent-row" key={r.id}>
+            <span className="recent-day">{weekdayHe(r.start)} {formatDate(r.start).slice(0, 5)}</span>
+            <span className="muted">{toTimeStr(r.start)} עד {r.end ? toTimeStr(r.end) : 'עכשיו'}</span>
+            <b>{formatHM(durationMs(r, now))}</b>
+          </div>
+        ))}
+      </section>
+      </div>
 
     </div>
   );
