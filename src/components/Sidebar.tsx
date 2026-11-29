@@ -1,12 +1,6 @@
-import { BarChart3, CalendarDays, Clock, Settings as SettingsIcon, Users, type LucideIcon } from 'lucide-react';
 import { useData, useSync } from '../data/context';
 import { Avatar } from './Avatar';
-
-interface Item {
-  id: string;
-  label: string;
-  Icon: LucideIcon;
-}
+import { navItems } from '../nav';
 
 /** Desktop navigation (right side in RTL). */
 export function Sidebar({ tab, go, activeId, onEmployer }: { tab: string; go: (r: string) => void; activeId: string; onEmployer: (id: string) => void }) {
@@ -17,13 +11,7 @@ export function Sidebar({ tab, go, activeId, onEmployer }: { tab: string; go: (r
   const active = service.activeShift();
   const current = service.employer(activeId);
   const name = s.profileName || s.defaultEmployeeName || 'הפרופיל שלי';
-  const items: Item[] = [
-    { id: 'home', label: 'ראשי', Icon: Clock },
-    { id: 'journal', label: 'יומן', Icon: CalendarDays },
-    ...(s.business ? [{ id: 'team', label: 'צוות', Icon: Users }] : []),
-    { id: 'stats', label: 'סטטיסטיקה', Icon: BarChart3 },
-    { id: 'settings', label: 'הגדרות', Icon: SettingsIcon },
-  ];
+  const items = navItems(s, employers.length > 0);
   const syncText =
     status.state === 'disabled' ? 'במכשיר בלבד' :
     status.state === 'signed-out' ? 'לא מחובר' :

@@ -1,4 +1,3 @@
-import { CalendarDays, Clock, Settings as SettingsIcon, Users } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { SyncBadge } from './components/SyncPanel';
 import { useDialogs } from './components/Dialogs';
@@ -13,29 +12,26 @@ import { Journal } from './screens/Journal';
 import { Settings } from './screens/Settings';
 import { Stats } from './screens/Stats';
 import { Onboarding } from './screens/Onboarding';
+import { AdminScreen } from './screens/settings/AdminScreen';
+import { navItems } from './nav';
 import { Sidebar } from './components/Sidebar';
 import { useDesktop } from './useDesktop';
 import { Team } from './screens/Team';
 
-const TABS = [
-  { id: 'home', label: 'ראשי', Icon: Clock },
-  { id: 'journal', label: 'יומן', Icon: CalendarDays },
-  { id: 'team', label: 'צוות', Icon: Users },
-  { id: 'settings', label: 'הגדרות', Icon: SettingsIcon },
-] as const;
-type Tab = (typeof TABS)[number]['id'] | 'stats';
+type Tab = 'home' | 'journal' | 'team' | 'admin' | 'stats' | 'settings';
 
 /** Full route, e.g. "settings/employer/<id>"; the first segment is the tab. */
 const fromHash = (): string => {
   const h = decodeURIComponent(location.hash.slice(1));
   const root = h.split('/')[0];
-  return root === 'stats' || TABS.some((t) => t.id === root) ? h : 'home';
+  return ['home', 'journal', 'team', 'admin', 'stats', 'settings'].includes(root) ? h : 'home';
 };
 
 export function App() {
   const { service } = useData();
   const { toast } = useDialogs();
   const desktop = useDesktop();
+  const nav = navItems(service.settings(), service.employers().length > 0);
   const [onboarding] = useState(() => service.employers().length === 0 && !service.settings().onboarded);
   const [route, setRoute] = useState<string>(fromHash);
   const tab = route.split('/')[0] as Tab;
@@ -96,6 +92,29 @@ export function App() {
     const sub = TimeClock.addListener('route', (e) => open(e.route));
     return () => void sub.then((h) => h.remove());
   }, []);
+
+  // Cache whether this account is the system admin (drives the admin-only layout).
+  useEffect(() => {
+    if (!team) return;
+    if (syncStatus.state === 'signed-out') {
+      if (service.settings().isAdmin) void service.updateSettings({ isAdmin: false });
+      return;
+    }
+    if (syncStatus.state === 'disabled') return;
+    void team
+      .isAdmin()
+      .then((a) => {
+        if (a !== !!service.settings().isAdmin) void service.updateSettings({ isAdmin: a });
+      })
+      .catch(() => {});
+  }, [team, syncStatus.state, service]);
+
+  // A screen that isn't available in this layout (e.g. "ראשי" for the admin) → first available one.
+  useEffect(() => {
+    const root = route.split('/')[0];
+    if (root === 'settings' || root === 'stats' && nav.some((n) => n.id === 'stats')) return;
+    if (!nav.some((n) => n.id === root)) go(nav[0].id);
+  }, [route, nav.map((n) => n.id).join()]);
 
   // Apply start/stop taps from the widget / notification (on launch, resume, or live).
   useEffect(() => {
@@ -177,6 +196,7 @@ export function App() {
       {tab === 'journal' && <Journal />}
       {tab === 'settings' && <Settings path={route} go={go} />}
       {tab === 'team' && <Team path={route} go={go} />}
+      {tab === 'admin' && <AdminScreen />}
     </>
   );
 
@@ -216,7 +236,7 @@ export function App() {
       </header>
 
       <nav className="tabs">
-        {TABS.filter((t) => t.id !== 'team' || !!service.settings().business).map((t) => (
+        {nav.filter((t) => !t.deskOnly).map((t) => (
           <button key={t.id} className={tab === t.id ? 'on' : ''} onClick={() => go(t.id)}>
             <t.Icon className="tab-icon" size={22} strokeWidth={t.id === tab ? 2.4 : 1.8} />
             <span>{t.label}</span>

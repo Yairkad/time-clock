@@ -7,7 +7,7 @@ import type { AdminBusiness, BusinessRequest } from '../../data/team';
 import { formatDate } from '../../domain/calc';
 
 /** System admin: approve or reject requests to open a business. */
-export function AdminScreen({ onBack }: { onBack: () => void }) {
+export function AdminScreen({ onBack }: { onBack?: () => void }) {
   const team = useTeam();
   const { toast, confirm } = useDialogs();
   const [list, setList] = useState<BusinessRequest[]>([]);
@@ -52,7 +52,7 @@ export function AdminScreen({ onBack }: { onBack: () => void }) {
 
   return (
     <div className="settings2">
-      <SubHeader title="ניהול מערכת" onBack={onBack} />
+      {onBack ? <SubHeader title="ניהול מערכת" onBack={onBack} /> : <h2>ניהול מערכת</h2>}
       {loading && <p className="muted center">טוען…</p>}
       <Group title={`בקשות ממתינות · ${pending.length}`}>
         {pending.length === 0 && !loading && <div className="sgroup-pad muted">אין בקשות ממתינות.</div>}

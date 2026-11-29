@@ -34,8 +34,19 @@ export function Onboarding() {
 
   // Signing in to an existing account that already has data completes onboarding.
   useEffect(() => {
-    if (step === 'login' && signedIn && (hasEmployers || service.settings().business)) void service.updateSettings({ onboarded: true });
-  }, [step, signedIn, hasEmployers, service]);
+    if (step !== 'login' || !signedIn) return;
+    if (hasEmployers || service.settings().business) {
+      void service.updateSettings({ onboarded: true });
+      return;
+    }
+    // The system admin has nothing to set up.
+    void team
+      ?.isAdmin()
+      .then((a) => {
+        if (a) void service.updateSettings({ onboarded: true, isAdmin: true });
+      })
+      .catch(() => {});
+  }, [step, signedIn, hasEmployers, service, team]);
 
   // After creating the account in the employee/manager paths, continue automatically.
   useEffect(() => {

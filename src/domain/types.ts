@@ -54,6 +54,8 @@ export interface Settings {
   dailyTargetHours: number;
   /** Onboarding finished (or skipped). */
   onboarded: boolean;
+  /** Cached: this account is the system admin. */
+  isAdmin?: boolean;
   /** How the user said they use the app (onboarding). */
   role?: 'self' | 'employee' | 'manager';
   /** The business this user owns (manager mode), cached for the Team tab. */
