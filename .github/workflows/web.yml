@@ -1,8 +1,8 @@
 name: Web (GitHub Pages)
 
+# Normally the site deploys together with an approved release (see android.yml).
+# This workflow is for a manual redeploy only.
 on:
-  push:
-    branches: ['**']
   workflow_dispatch:
 
 permissions:

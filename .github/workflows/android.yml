@@ -13,6 +13,8 @@ on:
 
 permissions:
   contents: write
+  pages: write
+  id-token: write
 
 concurrency:
   group: android-${{ github.ref }}
@@ -21,6 +23,8 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      release: ${{ steps.release.outputs.version }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -37,6 +41,7 @@ jobs:
           java-version: 21
 
       - name: Resolve release version
+        id: release
         env:
           INPUT_VERSION: ${{ inputs.version }}
         run: |
@@ -51,6 +56,7 @@ jobs:
           if [ -n "$V" ]; then
             npm version "$V" --no-git-tag-version --allow-same-version
             echo "RELEASE_VERSION=$V" >> "$GITHUB_ENV"
+            echo "version=$V" >> "$GITHUB_OUTPUT"
           fi
 
       - run: npm ci
@@ -105,3 +111,21 @@ jobs:
           target_commitish: ${{ github.sha }}
           files: time-clock.apk
           generate_release_notes: true
+
+      # The web app (PWA) ships together with an approved release.
+      - name: Upload web build
+        if: env.RELEASE_VERSION != '' && env.ANDROID_KEYSTORE_PATH != ''
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy-web:
+    needs: build
+    if: needs.build.outputs.release != ''
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
