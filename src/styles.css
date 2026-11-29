@@ -163,8 +163,8 @@ input, select { font: inherit; }
 .modal-body p { margin: 6px 0; }
 .form, .settings section { display: flex; flex-direction: column; gap: 12px; }
 .form label, .settings label { display: flex; flex-direction: column; gap: 4px; font-size: .9rem; color: var(--muted); }
-.form input, .settings input { padding: 11px 12px; border: 1px solid var(--border); border-radius: 10px; color: var(--text); background: var(--input-bg); font-size: 1rem; }
-.form input:focus, .settings input:focus { outline: 2px solid var(--accent-2); border-color: transparent; }
+.form input, .form select, .settings input { padding: 11px 12px; border: 1px solid var(--border); border-radius: 10px; color: var(--text); background: var(--input-bg); font-size: 1rem; }
+.form input:focus, .form select:focus, .settings input:focus { outline: 2px solid var(--accent-2); border-color: transparent; }
 .row2 { display: flex; gap: 10px; }
 .row2 label { flex: 1; }
 .preview { background: var(--bg); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; }
@@ -235,7 +235,7 @@ input, select { font: inherit; }
 .form .link { align-self: center; }
 .time-input { text-align: center; font-variant-numeric: tabular-nums; letter-spacing: 1px; }
 .form input.time-input.invalid { border-color: var(--danger); }
-.form input, .settings input { width: 100%; min-width: 0; }
+.form input, .form select, .settings input { width: 100%; min-width: 0; }
 .row2 label { min-width: 0; }
 .toolbar h3 { margin: 0; }
 .small-btn { padding: 8px 12px; font-size: .9rem; }

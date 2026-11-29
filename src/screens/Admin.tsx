@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { BarChart } from '../components/BarChart';
 import { Modal, useDialogs } from '../components/Dialogs';
 import { Group, Row, SubHeader } from '../components/SettingsList';
@@ -35,6 +35,11 @@ const ACTIONS: Record<string, string> = {
   block_user: 'חסימת משתמש',
   unblock_user: 'ביטול חסימה',
   delete_user: 'מחיקת משתמש',
+  create_user: 'הוספת משתמש',
+  create_business: 'הקמת עסק',
+  set_owner: 'הגדרת מנהל',
+  remove_owner: 'הסרת מנהל',
+  add_member: 'צירוף עובד',
 };
 
 // Shared cached data ---------------------------------------------------------
@@ -213,6 +218,7 @@ export function AdminAudit({ go }: { go: (r: string) => void }) {
 export function AdminBusinesses({ path, go }: { path: string; go: (r: string) => void }) {
   const { data, loading, reload } = useBusinesses();
   const decide = useDecide(reload);
+  const [creating, setCreating] = useState(false);
   const openId = path.split('/')[1];
   const opened = data.businesses.find((b) => b.id === openId);
   if (openId && opened) return <BusinessView b={opened} onBack={() => go('businesses')} onChanged={reload} />;
@@ -222,7 +228,11 @@ export function AdminBusinesses({ path, go }: { path: string; go: (r: string) =>
 
   return (
     <div className="settings2 admin">
-      <h2>עסקים · {data.businesses.length}</h2>
+      <div className="page-head">
+        <h2>עסקים · {data.businesses.length}</h2>
+        <button className="btn small-btn primary" onClick={() => setCreating(true)}>עסק חדש</button>
+      </div>
+      {creating && <CreateBusinessDialog onClose={() => setCreating(false)} onDone={(id) => { setCreating(false); void reload().then(() => go(`businesses/${id}`)); }} />}
       {loading && <p className="muted center">טוען…</p>}
       {pending.length > 0 && (
         <Group title={`בקשות ממתינות · ${pending.length}`}>
@@ -238,7 +248,7 @@ export function AdminBusinesses({ path, go }: { path: string; go: (r: string) =>
             key={b.id}
             title={<>{b.name}{b.suspended_at && <span className="tag bad">מושבת</span>}{b.pending > 0 && <span className="tag warn">{b.pending} ממתינים</span>}</>}
             sub={[
-              b.owner_name || b.owner_username,
+              b.owner_id ? b.owner_name || b.owner_username : 'ללא מנהל',
               `${b.employees} עובדים`,
               b.working_now ? `${b.working_now} בעבודה` : '',
               b.last_activity ? `פעילות ${ago(b.last_activity)}` : 'אין פעילות',
@@ -264,6 +274,11 @@ function BusinessView({ b, onBack, onChanged }: { b: AdminBusiness; onBack: () =
   const { toast, confirm } = useDialogs();
   const members = useCached(`admin:members:${b.id}`, () => team!.adminBusinessMembers(b.id), [] as AdminMember[]);
   const [busy, setBusy] = useState(false);
+  const [dialog, setDialog] = useState<'owner' | 'member' | null>(null);
+  const changed = async () => {
+    setDialog(null);
+    await Promise.all([onChanged(), members.reload()]);
+  };
   const suspended = !!b.suspended_at;
 
   const toggle = async () => {
@@ -329,17 +344,24 @@ function BusinessView({ b, onBack, onChanged }: { b: AdminBusiness; onBack: () =
       <SubHeader title={b.name} onBack={onBack} backLabel="עסקים" />
       {suspended && <p className="managed-note">העסק מושבת מאז {formatDate(Date.parse(b.suspended_at!))}.</p>}
       <Group>
-        <Row title="מנהל" right={<span className="muted">{[b.owner_name, b.owner_username].filter(Boolean).join(' · ')}</span>} />
+        <Row
+          title="מנהל"
+          right={<span className={b.owner_id ? 'muted' : 'accent-text'}>{b.owner_id ? [b.owner_name, b.owner_username].filter(Boolean).join(' · ') : 'הגדרת מנהל'}</span>}
+          onClick={() => setDialog('owner')}
+        />
         <Row title="קוד הצטרפות" right={<span className="muted" dir="ltr">{b.join_code}</span>} />
         <Row title="נפתח" right={<span className="muted">{formatDate(Date.parse(b.created_at))}</span>} />
         <Row title="רישום אחרון" right={<span className="muted">{b.last_activity ? ago(b.last_activity) : 'אין'}</span>} />
-        <Row title="המנהל נכנס" right={<span className="muted">{b.owner_last_seen ? ago(b.owner_last_seen) : 'לא ידוע'}</span>} />
+        {b.owner_id && <Row title="המנהל נכנס" right={<span className="muted">{b.owner_last_seen ? ago(b.owner_last_seen) : 'לא ידוע'}</span>} />}
       </Group>
       <Group title={`עובדים · ${active.length}`}>
         {members.loading && <div className="sgroup-pad muted">טוען…</div>}
         {!members.loading && active.length === 0 && <div className="sgroup-pad muted">אין עובדים פעילים.</div>}
         {active.map(memberRow)}
+        <Row title={<span className="accent-text">צירוף עובד</span>} onClick={() => setDialog('member')} chevron={false} />
       </Group>
+      {dialog === 'owner' && <OwnerDialog b={b} memberIds={active.map((m) => m.user_id)} onClose={() => setDialog(null)} onDone={changed} />}
+      {dialog === 'member' && <AddMemberDialog b={b} memberIds={active.map((m) => m.user_id)} onClose={() => setDialog(null)} onDone={changed} />}
       {left.length > 0 && <Group title={`עזבו · ${left.length}`}>{left.map(memberRow)}</Group>}
       <Group>
         <Row title={suspended ? 'הפעלה מחדש' : 'השבתת העסק'} onClick={busy ? undefined : toggle} chevron={false} />
@@ -360,6 +382,7 @@ export function AdminUsers({ path, go }: { path: string; go: (r: string) => void
   const [filter, setFilter] = useState<Filter>(initial);
   const openId = path.split('?')[0].split('/')[1];
   const opened = users.find((u) => u.id === openId);
+  const [adding, setAdding] = useState(false);
 
   const isOld = (u: AdminUser) => !!u.app_version && isNewer(__APP_VERSION__, u.app_version);
   const filters: [Filter, string, (u: AdminUser) => boolean][] = [
@@ -382,7 +405,11 @@ export function AdminUsers({ path, go }: { path: string; go: (r: string) => void
 
   return (
     <div className="settings2 admin">
-      <h2>משתמשים · {users.length}</h2>
+      <div className="page-head">
+        <h2>משתמשים · {users.length}</h2>
+        <button className="btn small-btn primary" onClick={() => setAdding(true)}>הוספת משתמש</button>
+      </div>
+      {adding && <CreateUserDialog onClose={() => setAdding(false)} onDone={() => { setAdding(false); void reload(); }} />}
       <input className="admin-search" type="search" placeholder="חיפוש משתמש או עסק" value={q} onChange={(e) => setQ(e.target.value)} />
       <div className="chips">
         {filters.map(([k, label, f]) => (
@@ -529,6 +556,165 @@ function ResetPasswordDialog({ u, onClose }: { u: AdminUser; onClose: () => void
       </div>
       <div className="actions">
         <button className="btn primary" disabled={busy || pw.length < 6} onClick={save}>{busy ? '…' : 'איפוס'}</button>
+        <button className="btn" onClick={onClose}>ביטול</button>
+      </div>
+    </Modal>
+  );
+}
+
+// ---- Dialogs: create user / business, manager, add employee --------------------
+
+const tempPassword = () => Math.random().toString(36).slice(2, 10);
+const userLabel = (u: AdminUser) => (u.display_name ? `${u.display_name} (${u.username})` : u.username);
+
+function useAction(onDone: () => void) {
+  const { toast } = useDialogs();
+  const [busy, setBusy] = useState(false);
+  const run = async (fn: () => Promise<unknown>, done: string) => {
+    setBusy(true);
+    try {
+      await fn();
+      toast(done);
+      onDone();
+    } catch (e) {
+      toast((e as Error).message, 'error');
+      setBusy(false);
+    }
+  };
+  return { busy, run };
+}
+
+function CreateUserDialog({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+  const team = useTeam();
+  const [username, setUsername] = useState('');
+  const [name, setName] = useState('');
+  const [pw, setPw] = useState(tempPassword);
+  const { busy, run } = useAction(onDone);
+  return (
+    <Modal title="הוספת משתמש" onClose={onClose}>
+      <div className="form">
+        <label>
+          שם משתמש (באנגלית)
+          <input dir="ltr" autoCapitalize="none" value={username} onChange={(e) => setUsername(e.target.value)} />
+        </label>
+        <label>
+          שם
+          <input value={name} onChange={(e) => setName(e.target.value)} />
+        </label>
+        <label>
+          סיסמה זמנית
+          <input dir="ltr" value={pw} onChange={(e) => setPw(e.target.value)} />
+        </label>
+        <p className="muted small-text">מסור למשתמש את שם המשתמש והסיסמה. הוא יוכל לשנות את הסיסמה בפרופיל.</p>
+      </div>
+      <div className="actions">
+        <button className="btn primary" disabled={busy || !username.trim() || pw.length < 6} onClick={() => run(() => team!.adminCreateUser(username, name, pw), 'המשתמש נוסף')}>
+          {busy ? '…' : 'הוספה'}
+        </button>
+        <button className="btn" onClick={onClose}>ביטול</button>
+      </div>
+    </Modal>
+  );
+}
+
+function CreateBusinessDialog({ onClose, onDone }: { onClose: () => void; onDone: (id: string) => void }) {
+  const team = useTeam();
+  const { data: users } = useUsers();
+  const [name, setName] = useState('');
+  const [owner, setOwner] = useState('');
+  const newId = useRef('');
+  const { busy, run } = useAction(() => onDone(newId.current));
+  const free = users.filter((u) => !u.owned_business && !u.blocked);
+  return (
+    <Modal title="עסק חדש" onClose={onClose}>
+      <div className="form">
+        <label>
+          שם העסק
+          <input value={name} onChange={(e) => setName(e.target.value)} />
+        </label>
+        <label>
+          מנהל
+          <select value={owner} onChange={(e) => setOwner(e.target.value)}>
+            <option value="">ללא מנהל כרגע</option>
+            {free.map((u) => (
+              <option key={u.id} value={u.id}>{userLabel(u)}</option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <div className="actions">
+        <button
+          className="btn primary"
+          disabled={busy || !name.trim()}
+          onClick={() => run(async () => { newId.current = await team!.adminCreateBusiness(name, owner || null); }, 'העסק הוקם')}
+        >
+          {busy ? '…' : 'הקמה'}
+        </button>
+        <button className="btn" onClick={onClose}>ביטול</button>
+      </div>
+    </Modal>
+  );
+}
+
+function OwnerDialog({ b, memberIds, onClose, onDone }: { b: AdminBusiness; memberIds: string[]; onClose: () => void; onDone: () => void }) {
+  const team = useTeam();
+  const { data: users } = useUsers();
+  const [owner, setOwner] = useState(b.owner_id ?? '');
+  const { busy, run } = useAction(onDone);
+  const options = users.filter((u) => u.id === b.owner_id || (!u.owned_business && !u.blocked && !memberIds.includes(u.id)));
+  return (
+    <Modal title={`מנהל · ${b.name}`} onClose={onClose}>
+      <div className="form">
+        <label>
+          מנהל העסק
+          <select value={owner} onChange={(e) => setOwner(e.target.value)}>
+            <option value="">ללא מנהל</option>
+            {options.map((u) => (
+              <option key={u.id} value={u.id}>{userLabel(u)}</option>
+            ))}
+          </select>
+        </label>
+        <p className="muted small-text">המנהל רואה את הצוות, מאשר שינויים ומפיק דוחות. מנהל קודם מאבד את הגישה.</p>
+      </div>
+      <div className="actions">
+        <button className="btn primary" disabled={busy || owner === (b.owner_id ?? '')} onClick={() => run(() => team!.adminSetOwner(b.id, owner || null), 'המנהל עודכן')}>
+          {busy ? '…' : 'שמירה'}
+        </button>
+        <button className="btn" onClick={onClose}>ביטול</button>
+      </div>
+    </Modal>
+  );
+}
+
+function AddMemberDialog({ b, memberIds, onClose, onDone }: { b: AdminBusiness; memberIds: string[]; onClose: () => void; onDone: () => void }) {
+  const team = useTeam();
+  const { data: users } = useUsers();
+  const [user, setUser] = useState('');
+  const [rate, setRate] = useState('');
+  const { busy, run } = useAction(onDone);
+  const options = users.filter((u) => u.id !== b.owner_id && !memberIds.includes(u.id) && !u.blocked);
+  return (
+    <Modal title={`צירוף עובד · ${b.name}`} onClose={onClose}>
+      <div className="form">
+        <label>
+          עובד
+          <select value={user} onChange={(e) => setUser(e.target.value)}>
+            <option value="">בחירת משתמש…</option>
+            {options.map((u) => (
+              <option key={u.id} value={u.id}>{userLabel(u)}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          תעריף לשעה (₪)
+          <input type="number" inputMode="decimal" min="0" step="0.01" value={rate} onChange={(e) => setRate(e.target.value)} placeholder="אפשר גם בהמשך" />
+        </label>
+        <p className="muted small-text">העסק יופיע אצל העובד כמעסיק, והשעות שירשום יגיעו למנהל.</p>
+      </div>
+      <div className="actions">
+        <button className="btn primary" disabled={busy || !user} onClick={() => run(() => team!.adminAddMember(b.id, user, Number(rate) || 0), 'העובד צורף')}>
+          {busy ? '…' : 'צירוף'}
+        </button>
         <button className="btn" onClick={onClose}>ביטול</button>
       </div>
     </Modal>

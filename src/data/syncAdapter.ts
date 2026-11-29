@@ -425,7 +425,7 @@ function displayName(email: string | undefined): string | null {
   return email.endsWith(suffix) ? email.slice(0, -suffix.length) : email;
 }
 
-function authMessage(msg: string): string {
+export function authMessage(msg: string): string {
   const m = msg.toLowerCase();
   if (m.includes('banned')) return 'החשבון נחסם ע״י מנהל המערכת';
   if (m.includes('invalid login')) return 'שם משתמש או סיסמה שגויים';

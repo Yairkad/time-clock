@@ -1,5 +1,7 @@
 import type { RealtimeChannel } from '@supabase/supabase-js';
-import type { SyncAdapter } from './syncAdapter';
+import { createClient } from '@supabase/supabase-js';
+import { SUPABASE_KEY, SUPABASE_URL } from '../config';
+import { authMessage, toAuthEmail, type SyncAdapter } from './syncAdapter';
 
 export interface Business {
   id: string;
@@ -67,6 +69,7 @@ export interface AdminBusiness {
   join_code: string;
   created_at: string;
   suspended_at: string | null;
+  owner_id?: string | null;
   owner_name: string;
   owner_username: string;
   owner_last_seen?: string | null;
@@ -137,7 +140,10 @@ export interface Membership {
 function teamError(e: { message?: string } | null): Error {
   const m = (e?.message ?? '').toLowerCase();
   if (m.includes('invalid code')) return new Error('קוד הצטרפות לא נמצא');
-  if (m.includes('already owns')) return new Error('כבר יש לך עסק');
+  if (m.includes('already owns')) return new Error('כבר יש עסק בניהול המשתמש הזה');
+  if (m.includes('owner is a member')) return new Error('המשתמש עובד בעסק הזה — יש להסיר אותו מהעובדים קודם');
+  if (m.includes('user not found')) return new Error('המשתמש לא נמצא');
+  if (m.includes('name required')) return new Error('יש להזין שם עסק');
   if (m.includes('approval required')) return new Error('פתיחת עסק דורשת אישור — יש לשלוח בקשה');
   if (m.includes('cannot block yourself') || m.includes('cannot delete yourself')) return new Error('לא ניתן לבצע פעולה זו על החשבון שלך');
   if (m.includes('password too short')) return new Error('הסיסמה חייבת להכיל לפחות 6 תווים');
@@ -340,6 +346,35 @@ export class TeamService {
     const { data, error } = await this.db.rpc('admin_businesses');
     if (error) throw teamError(error);
     return (data ?? []) as AdminBusiness[];
+  }
+
+  async adminCreateBusiness(name: string, ownerId: string | null): Promise<string> {
+    const { data, error } = await this.db.rpc('admin_create_business', { p_name: name.trim(), p_owner: ownerId });
+    if (error) throw teamError(error);
+    return data as string;
+  }
+
+  async adminSetOwner(businessId: string, ownerId: string | null) {
+    const { error } = await this.db.rpc('admin_set_business_owner', { p_business: businessId, p_owner: ownerId });
+    if (error) throw teamError(error);
+  }
+
+  async adminAddMember(businessId: string, userId: string, rate: number) {
+    const { error } = await this.db.rpc('admin_add_member', { p_business: businessId, p_user: userId, p_rate: rate });
+    if (error) throw teamError(error);
+  }
+
+  /** Creates an account (regular sign-up on a separate client, so the admin stays signed in). */
+  async adminCreateUser(username: string, displayName: string, password: string) {
+    const email = toAuthEmail(username);
+    const temp = createClient(SUPABASE_URL, SUPABASE_KEY, {
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: 'tc-admin-create' },
+    });
+    const { data, error } = await temp.auth.signUp({ email, password, options: { data: { display_name: displayName.trim() } } });
+    if (error) throw new Error(authMessage(error.message));
+    if (!data.user || (data.user.identities && data.user.identities.length === 0)) throw new Error('שם המשתמש תפוס');
+    await temp.auth.signOut({ scope: 'local' }).catch(() => {});
+    await this.db.rpc('admin_note_user_created', { p_user: data.user.id });
   }
 
   async adminBusinessMembers(businessId: string): Promise<AdminMember[]> {
