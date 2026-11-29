@@ -25,7 +25,7 @@ src/export/     PDF / XLSX / CSV (UTF-8 BOM)
 לכל רשומה: `id` (UUID), `createdAt`, `updatedAt`, `deleted` (מחיקה רכה) — בסיס ל-Last-Write-Wins בסנכרון.
 
 ## ענן (Supabase)
-1. להריץ את `supabase/schema.sql` ב-SQL Editor של הפרויקט (פעם אחת).
+1. להריץ ב-SQL Editor לפי הסדר: `supabase/schema.sql`, `manager-phase1.sql`, `manager-phase2.sql`, `manager-phase3.sql`, `manager-phase4.sql` (בשורה האחרונה של phase4: שם המשתמש של מנהל המערכת). כולם בטוחים להרצה חוזרת.
 2. להגדיר את ה-Publishable key ב-`src/config.ts` (או `VITE_SUPABASE_KEY` בזמן build).
 3. Authentication → Sign In / Providers → Email: לכבות את "Confirm email".
    ההתחברות היא בשם משתמש + סיסמה; שם המשתמש ממופה לכתובת פנימית `user@timeclock.local` (לא נשלחים מיילים).
@@ -38,6 +38,11 @@ src/export/     PDF / XLSX / CSV (UTF-8 BOM)
 GitHub Actions בונה APK לבדיקה בכל push (בלי לפרסם). כדי לפרסם גרסה (אפליקציה + אתר יחד): להעלות את `version` ב-`package.json` (למשל 0.2.0) ולדחוף —
 אם אין עדיין תגית `v0.2.0`, נבנה APK חתום ומתפרסם ב-GitHub Releases, והאפליקציה מציעה לעדכן.
 מפתח החתימה נשמר ב-Secrets (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`).
+
+## גרסת מנהל
+עסקים וצוותים: מנהל (באישור מנהל המערכת) פותח עסק ומקבל קוד; עובדים מצטרפים בקוד. המנהל רואה בזמן אמת מי בעבודה,
+שעות ושכר לכל עובד, מאשר/דוחה/מתקן שינויים ידניים, קובע תעריפים, מאשר (נועל) חודשים ומפיק דוח צוות.
+התראות למנהל באנדרואיד בלי Firebase: בדיקה ברקע (~15 דק') + תזכורת חודשית. פרטים: `docs/manager-plan.md`.
 
 ## שלבים
 1. ✅ PWA מקומית מלאה
