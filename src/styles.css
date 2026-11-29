@@ -376,3 +376,18 @@ button.srow:active { background: var(--hover); }
 .ring-sub { color: var(--muted); font-size: .85rem; font-variant-numeric: tabular-nums; }
 .ring-total { font-size: 2rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 .over { color: #d97706; font-weight: 600; }
+
+/* Onboarding */
+.onboarding { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px 20px calc(24px + env(safe-area-inset-bottom)); }
+.ob-step { width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 12px; }
+.ob-step h2 { margin: 6px 0 0; font-size: 1.5rem; }
+.ob-step p { margin: 0; }
+.ob-welcome { align-items: center; text-align: center; }
+.ob-welcome h1 { margin: 4px 0 0; font-size: 1.8rem; }
+.ob-logo { width: 104px; height: 104px; border-radius: 26px; box-shadow: 0 10px 30px rgba(15,118,110,.25); }
+.ob-input { padding: 14px; border: 1px solid var(--border); border-radius: 12px; font-size: 1.1rem; background: var(--input-bg); color: var(--text); }
+.ob-dots { display: flex; gap: 6px; }
+.ob-dots span { width: 8px; height: 8px; border-radius: 99px; background: var(--border); transition: width .2s; }
+.ob-dots span.on { width: 22px; background: var(--accent); }
+.btn.ghost { background: transparent; border-color: var(--border); }
+.ob-step .link { align-self: center; }

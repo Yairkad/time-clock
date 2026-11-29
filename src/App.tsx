@@ -11,6 +11,7 @@ import { Home } from './screens/Home';
 import { Journal } from './screens/Journal';
 import { Settings } from './screens/Settings';
 import { Stats } from './screens/Stats';
+import { Onboarding } from './screens/Onboarding';
 
 const TABS = [
   { id: 'home', label: 'ראשי', Icon: Clock },
@@ -29,6 +30,7 @@ const fromHash = (): string => {
 export function App() {
   const { service } = useData();
   const { toast } = useDialogs();
+  const [onboarding] = useState(() => service.employers().length === 0 && !service.settings().onboarded);
   const [route, setRoute] = useState<string>(fromHash);
   const tab = route.split('/')[0] as Tab;
   const employers = service.employers();
@@ -98,6 +100,16 @@ export function App() {
     window.scrollTo(0, 0);
   };
 
+  // First run: no employers and onboarding not done. Stays on until onboarding finishes,
+  // even after the first employer is created mid-flow.
+  if (onboarding && !service.settings().onboarded) {
+    return (
+      <div className="app">
+        <Onboarding />
+      </div>
+    );
+  }
+
   return (
     <div className="app">
       <header className="topbar">
@@ -133,7 +145,7 @@ export function App() {
       </nav>
 
       <main className="content">
-        {tab === 'home' && <Home goEmployers={() => go('settings')} goStats={() => go('stats')} />}
+        {tab === 'home' && <Home goEmployers={() => go('settings/employer/new')} goStats={() => go('stats')} />}
         {tab === 'stats' && <Stats onBack={() => history.length > 1 ? history.back() : go('home')} />}
         {tab === 'journal' && <Journal />}
         {tab === 'settings' && <Settings path={route} go={go} />}
