@@ -16,11 +16,69 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import org.json.JSONArray;
 
 import java.io.File;
+import java.util.concurrent.TimeUnit;
+
+import androidx.work.Constraints;
+import androidx.work.ExistingPeriodicWorkPolicy;
+import androidx.work.NetworkType;
+import androidx.work.PeriodicWorkRequest;
+import androidx.work.WorkManager;
 
 /** Bridge between the web app and the native widget / notification / sharing. */
 @CapacitorPlugin(name = "TimeClock")
 public class TimeClockPlugin extends Plugin {
+    static final String EXTRA_ROUTE = "tc_route";
     private static TimeClockPlugin instance;
+    /** Screen to open, set when the app is launched from a notification. */
+    private static String pendingRoute;
+
+    /** Called by MainActivity for launch/new intents. */
+    static void handleIntent(Intent intent) {
+        if (intent == null) return;
+        String route = intent.getStringExtra(EXTRA_ROUTE);
+        if (route == null) return;
+        intent.removeExtra(EXTRA_ROUTE);
+        pendingRoute = route;
+        TimeClockPlugin p = instance;
+        if (p != null && p.getBridge() != null) {
+            p.getBridge().executeOnMainThread(() -> {
+                JSObject o = new JSObject();
+                o.put("route", route);
+                p.notifyListeners("route", o);
+            });
+        }
+    }
+
+    @PluginMethod
+    public void takeLaunchRoute(PluginCall call) {
+        JSObject ret = new JSObject();
+        ret.put("route", pendingRoute);
+        pendingRoute = null;
+        call.resolve(ret);
+    }
+
+    /** Manager background check: store connection details and schedule the periodic worker. */
+    @PluginMethod
+    public void setManagerWatch(PluginCall call) {
+        String business = call.getString("business");
+        if (business == null) {
+            ManagerCheckWorker.prefs(getContext()).edit().clear().apply();
+            WorkManager.getInstance(getContext()).cancelUniqueWork("tc-manager-check");
+            call.resolve();
+            return;
+        }
+        ManagerCheckWorker.prefs(getContext()).edit()
+            .putString("url", call.getString("url"))
+            .putString("key", call.getString("key"))
+            .putString("business", business)
+            .putString("token", call.getString("token"))
+            .apply();
+        PeriodicWorkRequest req = new PeriodicWorkRequest.Builder(ManagerCheckWorker.class, 15, TimeUnit.MINUTES)
+            .setConstraints(new Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .build();
+        WorkManager.getInstance(getContext()).enqueueUniquePeriodicWork("tc-manager-check", ExistingPeriodicWorkPolicy.KEEP, req);
+        call.resolve();
+    }
 
     @Override
     public void load() {

@@ -13,6 +13,9 @@ interface TimeClockPlugin {
   takePendingActions(): Promise<{ actions: PendingAction[] }>;
   sendReport(o: { target: 'email' | 'whatsapp'; to: string; subject: string; text: string; path: string }): Promise<void>;
   addListener(event: 'actions', fn: () => void): Promise<PluginListenerHandle>;
+  addListener(event: 'route', fn: (e: { route: string }) => void): Promise<PluginListenerHandle>;
+  takeLaunchRoute(): Promise<{ route: string | null }>;
+  setManagerWatch(o: { business: string | null; url?: string; key?: string; token?: string }): Promise<void>;
 }
 
 export const TimeClock = registerPlugin<TimeClockPlugin>('TimeClock');
@@ -77,4 +80,19 @@ export function applyPendingActions(service: TimeClockService): Promise<void> {
     }
   })();
   return running;
+}
+
+/** Starts/stops the manager's background check for pending approvals (Android). */
+export async function setManagerWatch(o: { business: string | null; url?: string; key?: string; token?: string }) {
+  if (!isNative()) return;
+  try {
+    if (o.business) {
+      const { LocalNotifications } = await import('@capacitor/local-notifications');
+      const p = await LocalNotifications.checkPermissions();
+      if (p.display !== 'granted') await LocalNotifications.requestPermissions();
+    }
+    await TimeClock.setManagerWatch(o);
+  } catch (e) {
+    console.warn('manager watch failed', e);
+  }
 }

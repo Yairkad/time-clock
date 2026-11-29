@@ -202,6 +202,13 @@ export class TeamService {
     return (data ?? []).map((r) => `${r.business_id}:${r.month}`);
   }
 
+  /** Secret for the background pending-count check (owner only). */
+  async notifyToken(businessId: string): Promise<string | null> {
+    const { data, error } = await this.db.from('business_secrets').select('notify_token').eq('business_id', businessId).maybeSingle();
+    if (error) return null;
+    return (data?.notify_token as string | undefined) ?? null;
+  }
+
   /** Last entry per member (for "last seen"). */
   async lastSeen(businessId: string): Promise<Record<string, number>> {
     const { data, error } = await this.db

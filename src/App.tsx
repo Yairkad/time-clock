@@ -3,7 +3,8 @@ import { useEffect, useState } from 'react';
 import { SyncBadge } from './components/SyncPanel';
 import { useDialogs } from './components/Dialogs';
 import { useData, useSync, useTeam } from './data/context';
-import { applyPendingActions, clearLegacyNotification, syncNativeState, TimeClock } from './native/timeclock';
+import { applyPendingActions, clearLegacyNotification, setManagerWatch, syncNativeState, TimeClock } from './native/timeclock';
+import { SUPABASE_KEY, SUPABASE_URL } from './config';
 import { isNative } from './native/platform';
 import { UpdateDialog } from './components/UpdateDialog';
 import { checkForUpdate, type UpdateInfo } from './native/update';
@@ -70,6 +71,28 @@ export function App() {
     document.addEventListener('visibilitychange', onVis);
     return () => document.removeEventListener('visibilitychange', onVis);
   }, [team, syncStatus.state, syncStatus.lastSyncAt, service]);
+
+  // Manager: background check for pending approvals + monthly report reminder (Android, no Firebase).
+  const ownedBusinessId = service.settings().business?.id ?? null;
+  useEffect(() => {
+    if (!isNative() || !team) return;
+    if (!ownedBusinessId || syncStatus.state === 'signed-out' || syncStatus.state === 'disabled') {
+      if (syncStatus.state === 'signed-out' || !ownedBusinessId) void setManagerWatch({ business: null });
+      return;
+    }
+    void team.notifyToken(ownedBusinessId).then((token) => {
+      if (token) void setManagerWatch({ business: ownedBusinessId, url: SUPABASE_URL, key: SUPABASE_KEY, token });
+    });
+  }, [team, ownedBusinessId, syncStatus.state]);
+
+  // Notification taps open a screen (e.g. the Team tab).
+  useEffect(() => {
+    if (!isNative()) return;
+    const open = (r: string | null) => r && go(r);
+    void TimeClock.takeLaunchRoute().then((r) => open(r.route));
+    const sub = TimeClock.addListener('route', (e) => open(e.route));
+    return () => void sub.then((h) => h.remove());
+  }, []);
 
   // Apply start/stop taps from the widget / notification (on launch, resume, or live).
   useEffect(() => {
