@@ -113,9 +113,10 @@ export function App() {
       })
       .catch(() => {});
     // Activity and app version for the system admin's view (throttled).
-    const last = Number(localStorage.getItem('tc-presence') || 0);
-    if (Date.now() - last > 30 * 60_000) {
-      localStorage.setItem('tc-presence', String(Date.now()));
+    // Report right away after an update, otherwise at most every 30 minutes.
+    const [lastAt, lastVersion] = (localStorage.getItem('tc-presence') || '0').split('|');
+    if (lastVersion !== __APP_VERSION__ || Date.now() - Number(lastAt) > 30 * 60_000) {
+      localStorage.setItem('tc-presence', `${Date.now()}|${__APP_VERSION__}`);
       void team.touchPresence(__APP_VERSION__, isNative() ? 'android' : 'web').catch(() => {});
     }
     // The owned business may have been opened, suspended or deleted elsewhere.
