@@ -562,3 +562,16 @@ input:disabled { opacity: .6; }
   .admin-tiles.two { grid-template-columns: repeat(2, minmax(0, 260px)); }
   .admin-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; align-items: start; }
 }
+
+/* In-app user picker */
+.picker { display: flex; flex-direction: column; gap: 8px; margin-bottom: 4px; }
+.picker-search { width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--input-bg); color: var(--text); font: inherit; }
+.picker-list { max-height: 260px; overflow-y: auto; border: 1px solid var(--border); border-radius: 12px; background: var(--card); }
+.picker-list button { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; width: 100%; border: 0; border-top: 1px solid var(--border-soft); background: none; color: var(--text); font: inherit; padding: 11px 14px; text-align: start; cursor: pointer; }
+.picker-list button:first-child { border-top: 0; }
+.picker-list button b { font-weight: 600; }
+.picker-list button small { color: var(--muted); font-size: .8rem; }
+.picker-list button.on { background: var(--accent-soft); box-shadow: inset -3px 0 0 var(--accent-fg); }
+.picker-list button.on b { color: var(--accent-fg); }
+.picker-empty { padding: 12px 14px; font-size: .9rem; }
+.picker-label { font-size: .9rem; }

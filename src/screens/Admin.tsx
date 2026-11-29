@@ -565,7 +565,6 @@ function ResetPasswordDialog({ u, onClose }: { u: AdminUser; onClose: () => void
 // ---- Dialogs: create user / business, manager, add employee --------------------
 
 const tempPassword = () => Math.random().toString(36).slice(2, 10);
-const userLabel = (u: AdminUser) => (u.display_name ? `${u.display_name} (${u.username})` : u.username);
 
 function useAction(onDone: () => void) {
   const { toast } = useDialogs();
@@ -632,15 +631,7 @@ function CreateBusinessDialog({ onClose, onDone }: { onClose: () => void; onDone
           שם העסק
           <input value={name} onChange={(e) => setName(e.target.value)} />
         </label>
-        <label>
-          מנהל
-          <select value={owner} onChange={(e) => setOwner(e.target.value)}>
-            <option value="">ללא מנהל כרגע</option>
-            {free.map((u) => (
-              <option key={u.id} value={u.id}>{userLabel(u)}</option>
-            ))}
-          </select>
-        </label>
+        <UserPicker label="מנהל" users={free} value={owner} onChange={setOwner} noneLabel="ללא מנהל כרגע" />
       </div>
       <div className="actions">
         <button
@@ -665,15 +656,7 @@ function OwnerDialog({ b, memberIds, onClose, onDone }: { b: AdminBusiness; memb
   return (
     <Modal title={`מנהל · ${b.name}`} onClose={onClose}>
       <div className="form">
-        <label>
-          מנהל העסק
-          <select value={owner} onChange={(e) => setOwner(e.target.value)}>
-            <option value="">ללא מנהל</option>
-            {options.map((u) => (
-              <option key={u.id} value={u.id}>{userLabel(u)}</option>
-            ))}
-          </select>
-        </label>
+        <UserPicker label="מנהל העסק" users={options} value={owner} onChange={setOwner} noneLabel="ללא מנהל" />
         <p className="muted small-text">המנהל רואה את הצוות, מאשר שינויים ומפיק דוחות. מנהל קודם מאבד את הגישה.</p>
       </div>
       <div className="actions">
@@ -696,15 +679,7 @@ function AddMemberDialog({ b, memberIds, onClose, onDone }: { b: AdminBusiness; 
   return (
     <Modal title={`צירוף עובד · ${b.name}`} onClose={onClose}>
       <div className="form">
-        <label>
-          עובד
-          <select value={user} onChange={(e) => setUser(e.target.value)}>
-            <option value="">בחירת משתמש…</option>
-            {options.map((u) => (
-              <option key={u.id} value={u.id}>{userLabel(u)}</option>
-            ))}
-          </select>
-        </label>
+        <UserPicker label="עובד" users={options} value={user} onChange={setUser} />
         <label>
           תעריף לשעה (₪)
           <input type="number" inputMode="decimal" min="0" step="0.01" value={rate} onChange={(e) => setRate(e.target.value)} placeholder="אפשר גם בהמשך" />
@@ -718,5 +693,32 @@ function AddMemberDialog({ b, memberIds, onClose, onDone }: { b: AdminBusiness; 
         <button className="btn" onClick={onClose}>ביטול</button>
       </div>
     </Modal>
+  );
+}
+
+/** In-app user list with search (instead of the system dropdown). */
+function UserPicker({ label, users, value, onChange, noneLabel }: { label: string; users: AdminUser[]; value: string; onChange: (id: string) => void; noneLabel?: string }) {
+  const [q, setQ] = useState('');
+  const t = q.trim().toLowerCase();
+  const shown = users.filter((u) => !t || u.username.toLowerCase().includes(t) || u.display_name.toLowerCase().includes(t));
+  return (
+    <div className="picker">
+      <span className="picker-label">{label}</span>
+      {users.length > 6 && <input className="picker-search" type="search" placeholder="חיפוש משתמש" value={q} onChange={(e) => setQ(e.target.value)} />}
+      <div className="picker-list" role="listbox">
+        {noneLabel && (
+          <button type="button" role="option" aria-selected={value === ''} className={value === '' ? 'on' : ''} onClick={() => onChange('')}>
+            <span className="muted">{noneLabel}</span>
+          </button>
+        )}
+        {shown.map((u) => (
+          <button type="button" role="option" aria-selected={value === u.id} key={u.id} className={value === u.id ? 'on' : ''} onClick={() => onChange(u.id)}>
+            <b>{u.display_name || u.username}</b>
+            {u.display_name && <small dir="ltr">{u.username}</small>}
+          </button>
+        ))}
+        {shown.length === 0 && <div className="picker-empty muted">אין משתמשים מתאימים.</div>}
+      </div>
+    </div>
   );
 }
