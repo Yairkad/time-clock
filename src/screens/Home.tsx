@@ -61,11 +61,26 @@ export function Home({ goEmployers, goStats }: { goEmployers: () => void; goStat
     if (!activeHere) return;
     const overlaps = service.overlaps({ id: activeHere.id, start: activeHere.start, end: Date.now() });
     if (overlaps.length && !(await confirm({ title: 'חפיפה בין רישומים', message: <OverlapList shifts={overlaps} />, confirmText: 'סיום בכל זאת' }))) return;
+    const ms = Date.now() - activeHere.start;
+    if (ms < 60_000) {
+      // Probably an accidental tap: offer to discard instead of keeping a sub-minute entry.
+      const discard = await confirm({
+        title: 'רישום קצר מדקה',
+        message: 'הרישום נמשך פחות מדקה. למחוק אותו?',
+        confirmText: 'מחיקה',
+        cancelText: 'שמירה',
+        danger: true,
+      });
+      if (discard) {
+        await service.deleteShift(activeHere.id);
+        toast('הרישום נמחק');
+        return;
+      }
+    }
     setBusy(true);
     try {
       await service.endShift(activeHere.id);
-      const ms = Date.now() - activeHere.start;
-      toast(`הרישום הסתיים: ${formatHM(ms)} שעות`);
+      toast(`הרישום הסתיים: ${formatHM(Date.now() - activeHere.start)} שעות`);
     } finally {
       setBusy(false);
     }

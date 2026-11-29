@@ -177,7 +177,7 @@ export class TimeClockService {
 
   validateInterval(start: number, end: number | null) {
     if (Number.isNaN(start) || (end !== null && Number.isNaN(end))) throw new ServiceError('תאריך או שעה לא תקינים');
-    if (end !== null && end <= start) throw new ServiceError('שעת היציאה חייבת להיות אחרי שעת הכניסה');
+    if (end !== null && end <= start) throw new ServiceError('שעת היציאה חייבת להיות אחרי שעת הכניסה (לפחות דקה)');
     if (end !== null && end - start > 24 * 3_600_000) throw new ServiceError('רישום לא יכול להיות ארוך מ־24 שעות');
     if (start > Date.now() + 60_000) throw new ServiceError('לא ניתן להזין רישום שמתחיל בעתיד');
   }

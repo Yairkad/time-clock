@@ -52,12 +52,13 @@ export function combine(dateKey: string, time: string): number {
 
 /**
  * Build a shift interval from a date and two clock times.
- * If the end time is not after the start time, the shift crosses midnight.
+ * If the end time is before the start time, the shift crosses midnight.
+ * Equal times mean the same minute (not 24 hours).
  */
 export function buildInterval(dateKey: string, startTime: string, endTime: string): { start: number; end: number } {
   const start = combine(dateKey, startTime);
   let end = combine(dateKey, endTime);
-  if (end <= start) {
+  if (end < start) {
     const [y, m, d] = dateKey.split('-').map(Number);
     const next = new Date(y, m - 1, d + 1);
     end = combine(toDateKey(next.getTime()), endTime);

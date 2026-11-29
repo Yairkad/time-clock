@@ -34,8 +34,15 @@ export function ShiftForm({ employerId, shift, onClose }: Props) {
     if (!date || !startTime) return null;
     if (isActive) return { start: combine(date, startTime), end: null as number | null };
     if (!endTime) return null;
-    return buildInterval(date, startTime, endTime);
-  }, [date, startTime, endTime, isActive]);
+    const built = buildInterval(date, startTime, endTime);
+    // Untouched fields keep the exact stored time (seconds included), so short entries stay intact.
+    if (shift && shift.end !== null && date === toDateKey(shift.start)) {
+      if (startTime === toTimeStr(shift.start)) built.start = shift.start;
+      if (endTime === toTimeStr(shift.end)) built.end = shift.end;
+      if (built.end < built.start) return buildInterval(date, startTime, endTime);
+    }
+    return built;
+  }, [date, startTime, endTime, isActive, shift]);
 
   const crossesMidnight = interval?.end != null && toDateKey(interval.end - 1) !== toDateKey(interval.start);
   const duration = interval ? (interval.end ?? now) - interval.start : 0;

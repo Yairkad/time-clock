@@ -115,3 +115,14 @@ describe('whatsapp number', () => {
     expect(toWhatsAppNumber('00972501234567')).toBe('972501234567');
   });
 });
+
+describe('short entries', () => {
+  it('equal start/end times are the same minute, not 24 hours', () => {
+    const { start, end } = buildInterval('2026-11-29', '08:30', '08:30');
+    expect(end - start).toBe(0);
+  });
+  it('earlier end time still crosses midnight', () => {
+    const { start, end } = buildInterval('2026-11-29', '08:30', '08:29');
+    expect(formatHM(end - start)).toBe('23:59');
+  });
+});
