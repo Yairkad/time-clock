@@ -55,11 +55,14 @@ begin
 end;
 $$;
 
--- Adds a user as an employee: membership plus an employer entry in their app, linked to the business.
-create or replace function public.admin_add_member(p_business uuid, p_user uuid, p_rate numeric)
+-- Adds a user as an employee. With p_employer, one of the user's own employers is linked to the business
+-- (its past hours move to the manager); otherwise a new employer named after the business is created.
+drop function if exists public.admin_add_member(uuid, uuid, numeric);
+create or replace function public.admin_add_member(p_business uuid, p_user uuid, p_rate numeric, p_employer uuid default null)
 returns void language plpgsql security definer set search_path = '' as $$
 declare
   b public.businesses;
+  e public.employers;
   dname text;
   now_ms bigint := (extract(epoch from clock_timestamp()) * 1000)::bigint;
 begin
@@ -69,17 +72,40 @@ begin
   if b.owner_id = p_user then raise exception 'owner cannot join own business'; end if;
   select coalesce(raw_user_meta_data->>'display_name', '') into dname from auth.users where id = p_user;
   if dname is null then raise exception 'user not found'; end if;
+  if p_employer is not null then
+    select * into e from public.employers where id = p_employer and user_id = p_user and not deleted;
+    if e.id is null then raise exception 'employer not found'; end if;
+    if e.business_id is not null and e.business_id <> p_business then raise exception 'employer linked'; end if;
+  end if;
+
   insert into public.business_members (business_id, user_id, display_name)
   values (p_business, p_user, dname)
   on conflict (business_id, user_id)
   do update set status = 'active', left_at = null, keep_history = true;
-  if not exists (select 1 from public.employers where user_id = p_user and business_id = p_business and not deleted) then
+
+  if p_employer is not null then
+    -- Linking brings the employer's past entries along (employers_business_propagate).
+    update public.employers set business_id = p_business, updated_at = greatest(updated_at + 1, now_ms)
+    where id = p_employer;
+  elsif not exists (select 1 from public.employers where user_id = p_user and business_id = p_business and not deleted) then
     insert into public.employers (id, user_id, name, employee_name, rates, created_at, updated_at, business_id)
     values (gen_random_uuid(), p_user, b.name, dname,
             jsonb_build_array(jsonb_build_object('from', '1970-01-01', 'rate', coalesce(p_rate, 0))),
             now_ms, now_ms, p_business);
   end if;
   perform public.tc_audit('add_member', b.name, coalesce(public.tc_username(p_user), ''));
+end;
+$$;
+
+-- A user's employers (names and entry counts only), for linking one to a business.
+create or replace function public.admin_user_employers(p_user uuid)
+returns table (id uuid, name text, entries integer, business_id uuid)
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not public.tc_is_admin() then raise exception 'not allowed'; end if;
+  return query
+  select e.id, e.name, (select count(*)::int from public.shifts s where s.employer_id = e.id and not s.deleted), e.business_id
+  from public.employers e where e.user_id = p_user and not e.deleted order by e.created_at;
 end;
 $$;
 
@@ -151,8 +177,8 @@ end;
 $$;
 
 revoke all on function public.admin_create_business(text, uuid), public.admin_set_business_owner(uuid, uuid),
-  public.admin_add_member(uuid, uuid, numeric), public.admin_note_user_created(uuid),
+  public.admin_add_member(uuid, uuid, numeric, uuid), public.admin_user_employers(uuid), public.admin_note_user_created(uuid),
   public.admin_delete_business(uuid), public.admin_businesses() from public, anon;
 grant execute on function public.admin_create_business(text, uuid), public.admin_set_business_owner(uuid, uuid),
-  public.admin_add_member(uuid, uuid, numeric), public.admin_note_user_created(uuid),
+  public.admin_add_member(uuid, uuid, numeric, uuid), public.admin_user_employers(uuid), public.admin_note_user_created(uuid),
   public.admin_delete_business(uuid), public.admin_businesses() to authenticated;

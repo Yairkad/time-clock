@@ -107,6 +107,13 @@ export interface AdminUser {
   last_entry: string | null;
 }
 
+export interface UserEmployer {
+  id: string;
+  name: string;
+  entries: number;
+  business_id: string | null;
+}
+
 export interface AdminStats {
   users: number;
   active_7d: number;
@@ -142,6 +149,8 @@ function teamError(e: { message?: string } | null): Error {
   if (m.includes('invalid code')) return new Error('קוד הצטרפות לא נמצא');
   if (m.includes('already owns')) return new Error('כבר יש עסק בניהול המשתמש הזה');
   if (m.includes('owner is a member')) return new Error('המשתמש עובד בעסק הזה — יש להסיר אותו מהעובדים קודם');
+  if (m.includes('employer linked')) return new Error('המעסיק הזה כבר מחובר לעסק אחר');
+  if (m.includes('employer not found')) return new Error('המעסיק לא נמצא');
   if (m.includes('user not found')) return new Error('המשתמש לא נמצא');
   if (m.includes('name required')) return new Error('יש להזין שם עסק');
   if (m.includes('approval required')) return new Error('פתיחת עסק דורשת אישור — יש לשלוח בקשה');
@@ -359,9 +368,16 @@ export class TeamService {
     if (error) throw teamError(error);
   }
 
-  async adminAddMember(businessId: string, userId: string, rate: number) {
-    const { error } = await this.db.rpc('admin_add_member', { p_business: businessId, p_user: userId, p_rate: rate });
+  /** Adds an employee: links one of their employers (with its past hours), or creates a new one. */
+  async adminAddMember(businessId: string, userId: string, rate: number, employerId: string | null = null) {
+    const { error } = await this.db.rpc('admin_add_member', { p_business: businessId, p_user: userId, p_rate: rate, p_employer: employerId });
     if (error) throw teamError(error);
+  }
+
+  async adminUserEmployers(userId: string): Promise<UserEmployer[]> {
+    const { data, error } = await this.db.rpc('admin_user_employers', { p_user: userId });
+    if (error) throw teamError(error);
+    return (data ?? []) as UserEmployer[];
   }
 
   /** Creates an account (regular sign-up on a separate client, so the admin stays signed in). */

@@ -1,9 +1,9 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { BarChart } from '../components/BarChart';
 import { Modal, useDialogs } from '../components/Dialogs';
 import { Group, Row, SubHeader } from '../components/SettingsList';
 import { useSync, useTeam } from '../data/context';
-import type { AdminBusiness, AdminMember, AdminStats, AdminUser, AuditEntry, BusinessRequest } from '../data/team';
+import type { AdminBusiness, AdminMember, AdminStats, AdminUser, AuditEntry, BusinessRequest, UserEmployer } from '../data/team';
 import { useCached } from '../data/useCached';
 import { formatDate, HEB_MONTHS, weekdayHe } from '../domain/calc';
 import type { Point } from '../domain/stats';
@@ -675,21 +675,65 @@ function AddMemberDialog({ b, memberIds, onClose, onDone }: { b: AdminBusiness; 
   const team = useTeam();
   const { data: users } = useUsers();
   const [user, setUser] = useState('');
+  const [employer, setEmployer] = useState('');
+  const [employers, setEmployers] = useState<UserEmployer[] | null>(null);
   const [rate, setRate] = useState('');
   const { busy, run } = useAction(onDone);
   const options = users.filter((u) => u.id !== b.owner_id && !memberIds.includes(u.id) && !u.blocked);
+
+  // The chosen user's own employers: one of them can be linked, with its past hours.
+  useEffect(() => {
+    setEmployer('');
+    setEmployers(null);
+    if (!user || !team) return;
+    let live = true;
+    team.adminUserEmployers(user).then((list) => live && setEmployers(list)).catch(() => live && setEmployers([]));
+    return () => {
+      live = false;
+    };
+  }, [user, team]);
+  const linkable = (employers ?? []).filter((e) => !e.business_id || e.business_id === b.id);
+
   return (
     <Modal title={`צירוף עובד · ${b.name}`} onClose={onClose}>
       <div className="form">
         <UserPicker label="עובד" users={options} value={user} onChange={setUser} />
-        <label>
-          תעריף לשעה (₪)
-          <input type="number" inputMode="decimal" min="0" step="0.01" value={rate} onChange={(e) => setRate(e.target.value)} placeholder="אפשר גם בהמשך" />
-        </label>
-        <p className="muted small-text">העסק יופיע אצל העובד כמעסיק, והשעות שירשום יגיעו למנהל.</p>
+        {user && employers === null && <p className="muted small-text">טוען מעסיקים…</p>}
+        {user && employers !== null && linkable.length > 0 && (
+          <div className="picker">
+            <span className="picker-label">השעות של העובד</span>
+            <div className="picker-list" role="listbox">
+              <button type="button" role="option" aria-selected={employer === ''} className={employer === '' ? 'on' : ''} onClick={() => setEmployer('')}>
+                <b>מעסיק חדש בשם העסק</b>
+                <small>מתחיל מאפס</small>
+              </button>
+              {linkable.map((e) => (
+                <button type="button" role="option" aria-selected={employer === e.id} key={e.id} className={employer === e.id ? 'on' : ''} onClick={() => setEmployer(e.id)}>
+                  <b>{e.name}</b>
+                  <small>{e.entries} רישומים יעברו לעסק</small>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        {!employer && (
+          <label>
+            תעריף לשעה (₪)
+            <input type="number" inputMode="decimal" min="0" step="0.01" value={rate} onChange={(e) => setRate(e.target.value)} placeholder="אפשר גם בהמשך" />
+          </label>
+        )}
+        <p className="muted small-text">
+          {employer
+            ? 'המעסיק הקיים של העובד יחובר לעסק, והמנהל יראה גם את השעות שכבר נרשמו בו.'
+            : 'העסק יופיע אצל העובד כמעסיק חדש, והשעות שירשום מעכשיו יגיעו למנהל.'}
+        </p>
       </div>
       <div className="actions">
-        <button className="btn primary" disabled={busy || !user} onClick={() => run(() => team!.adminAddMember(b.id, user, Number(rate) || 0), 'העובד צורף')}>
+        <button
+          className="btn primary"
+          disabled={busy || !user || employers === null}
+          onClick={() => run(() => team!.adminAddMember(b.id, user, Number(rate) || 0, employer || null), 'העובד צורף')}
+        >
           {busy ? '…' : 'צירוף'}
         </button>
         <button className="btn" onClick={onClose}>ביטול</button>
