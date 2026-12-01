@@ -575,3 +575,6 @@ input:disabled { opacity: .6; }
 .picker-list button.on b { color: var(--accent-fg); }
 .picker-empty { padding: 12px 14px; font-size: .9rem; }
 .picker-label { font-size: .9rem; }
+.member-card { display: flex; align-items: center; gap: 12px; padding: 14px; margin-bottom: 12px; }
+.member-card b { display: block; font-size: 1.1rem; }
+.member-card small { display: block; }

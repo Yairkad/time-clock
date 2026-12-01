@@ -1,5 +1,6 @@
-import { Check, CheckCheck, Download, Lock, Pencil, Tag, Undo2 } from 'lucide-react';
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import { Check, Undo2 } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { useCached } from '../data/useCached';
 import { Avatar } from '../components/Avatar';
 import { Modal, useDialogs } from '../components/Dialogs';
 import { ExportDialog } from '../components/ExportDialog';
@@ -9,7 +10,7 @@ import { TimeInput } from '../components/TimeInput';
 import { useData, useTeam } from '../data/context';
 import type { Member, TeamShift } from '../data/team';
 import {
-  buildInterval, combine, dateKeyToDisplay, formatDate, formatDecimalHours, formatHM, formatMoney, monthPeriod,
+  buildInterval, combine, dateKeyToDisplay, formatDate, formatHM, formatMoney, monthPeriod,
   periodLabel, toDateKey, toTimeStr, weekdayHe,
 } from '../domain/calc';
 import type { Employer, Shift } from '../domain/types';
@@ -19,49 +20,39 @@ const dayMs = (key: string) => {
   return new Date(y, m - 1, d).getTime();
 };
 
-/** Manager view of one employee: journal, approvals, corrections, rate, month approval. */
+/** Manager view of one employee: summary, entries, approvals, month approval, role and rate. */
 export function TeamMember({ userId, onBack }: { userId: string; onBack: () => void }) {
   const { service } = useData();
   const team = useTeam()!;
   const { toast, confirm } = useDialogs();
   const business = service.settings().business!;
   const [period, setPeriod] = usePeriod();
-  const [member, setMember] = useState<Member | null>(null);
-  const [shifts, setShifts] = useState<TeamShift[]>([]);
-  const [rates, setRates] = useState<{ from: string; rate: number }[]>([]);
-  const [approved, setApproved] = useState<Set<string>>(new Set());
   const [review, setReview] = useState<TeamShift | null>(null);
   const [dialog, setDialog] = useState<'rate' | 'nick' | 'export' | null>(null);
-  const [loading, setLoading] = useState(true);
 
-  const load = useCallback(async () => {
-    try {
+  const { data, loading, reload } = useCached(
+    `biz:${business.id}:member:${userId}:${period.from}:${period.to}`,
+    async () => {
       const [d, s, r, a] = await Promise.all([
         team.teamData(business.id, Date.now()),
         team.memberShifts(business.id, userId, dayMs(period.from), dayMs(period.to) + 86_400_000),
         team.memberRates(business.id, userId),
         team.approvedMonths(business.id),
       ]);
-      setMember(d.members.find((m) => m.user_id === userId) ?? null);
-      setShifts(s);
-      setRates(r);
-      setApproved(a);
-    } catch (e) {
-      toast((e as Error).message, 'error');
-    } finally {
-      setLoading(false);
-    }
-  }, [team, business.id, userId, period.from, period.to, toast]);
+      const live = d.shifts.find((x) => x.user_id === userId && x.end === null) ?? null;
+      return { member: d.members.find((m) => m.user_id === userId) ?? null, live, shifts: s, rates: r, approved: [...a] };
+    },
+    { member: null as Member | null, live: null as TeamShift | null, shifts: [] as TeamShift[], rates: [] as { from: string; rate: number }[], approved: [] as string[] },
+  );
+  const { member, live, shifts, rates } = data;
 
   useEffect(() => {
-    void load();
     let t: ReturnType<typeof setTimeout> | null = null;
-    const unsub = team.subscribe(business.id, () => {
+    return team.subscribe(business.id, () => {
       if (t) clearTimeout(t);
-      t = setTimeout(() => void load(), 400);
+      t = setTimeout(() => void reload(), 400);
     });
-    return unsub;
-  }, [load, team, business.id]);
+  }, [reload, team, business.id]);
 
   const visible = shifts.filter((s) => !s.deleted);
   const pending = shifts.filter((s) => s.approval === 'pending');
@@ -77,16 +68,8 @@ export function TeamMember({ userId, onBack }: { userId: string; onBack: () => v
     }
     return { ms, wage, days: days.size };
   }, [closed]);
-
-  // Day blocks (newest first), including pending deletions so they can be reviewed.
-  const days = useMemo(() => {
-    const map = new Map<string, TeamShift[]>();
-    for (const s of shifts) {
-      const k = toDateKey(s.start);
-      map.set(k, [...(map.get(k) ?? []), s]);
-    }
-    return [...map.entries()].sort((a, b) => b[0].localeCompare(a[0]));
-  }, [shifts]);
+  // Newest first, including pending deletions so they can be reviewed.
+  const entries = useMemo(() => [...shifts].sort((a, b) => b.start - a.start), [shifts]);
 
   const month = period.from.slice(0, 7);
   const fullMonth = (() => {
@@ -94,16 +77,17 @@ export function TeamMember({ userId, onBack }: { userId: string; onBack: () => v
     const mp = monthPeriod(y, m - 1);
     return mp.from === period.from && mp.to === period.to;
   })();
-  const monthApproved = approved.has(`${userId}:${month}`);
+  const monthApproved = data.approved.includes(`${userId}:${month}`);
   const name = member?.display_name || 'עובד';
   const today = toDateKey(Date.now());
-  const currentRate = rates.length ? [...rates].sort((a, b) => a.from.localeCompare(b.from)).filter((r) => r.from <= today).pop() ?? rates[0] : null;
+  const sortedRates = [...rates].sort((a, b) => a.from.localeCompare(b.from));
+  const currentRate = sortedRates.filter((r) => r.from <= today).pop() ?? sortedRates[0] ?? null;
 
   const run = async (fn: () => Promise<void>, msg: string) => {
     try {
       await fn();
       toast(msg);
-      await load();
+      await reload();
     } catch (e) {
       toast((e as Error).message, 'error');
     }
@@ -138,88 +122,71 @@ export function TeamMember({ userId, onBack }: { userId: string; onBack: () => v
     id: s.id, employerId: 'team', start: s.start, end: s.end, rate: s.rate, createdAt: 0, updatedAt: 0, deleted: false,
   }));
 
+  const status = member?.status === 'left' ? 'עזב/ה את העסק' : live ? `בעבודה מ־${toTimeStr(live.start)}` : '';
+  const flag = (s: TeamShift) =>
+    s.approval === 'pending' ? <span className="tag warn">{s.deleted ? 'בקשת מחיקה' : s.pendingPrev?.new ? 'חדש' : 'שינוי'}</span>
+    : s.managerEdited ? <span className="tag">תוקן</span> : null;
+
   return (
-    <div className="settings2 member">
-      <SubHeader onBack={onBack} backLabel="צוות" />
-      <div className="member-hero">
-        <Avatar name={name} size={56} />
+    <div className="settings2 biz member">
+      <SubHeader onBack={onBack} backLabel="עובדים" />
+      <div className="card member-card">
+        <Avatar name={name} size={48} />
         <div>
           <b>{name}</b>
-          {member?.nickname && <small className="muted">{member.nickname}</small>}
-          {member?.status === 'left' && <small className="muted">עזב/ה את העסק</small>}
+          <small className="muted">{[member?.nickname, status].filter(Boolean).join(' · ') || 'לא בעבודה כרגע'}</small>
         </div>
       </div>
 
       <PeriodPicker value={period} onChange={setPeriod} />
 
-      <div className="card team-sum">
-        <div><b>{formatHM(totals.ms)}</b><small>שעות ({formatDecimalHours(totals.ms)})</small></div>
-        <div><b>{formatMoney(totals.wage)}</b><small>שכר</small></div>
-        <div><b>{totals.days}</b><small>ימי עבודה</small></div>
+      <div className="admin-tiles">
+        <div className="admin-tile"><small>שעות</small><b>{formatHM(totals.ms)}</b><span>{totals.days} ימי עבודה</span></div>
+        <div className="admin-tile"><small>שכר</small><b>{formatMoney(totals.wage)}</b><span>{currentRate ? `${formatMoney(currentRate.rate)} לשעה` : 'לפי תעריף העובד'}</span></div>
       </div>
 
       {pending.length > 0 && (
-        <div className="pending-banner">
-          <span>{pending.length} שינויים ממתינים לאישור — לחיצה על רישום לבדיקה</span>
-          <button className="btn small-btn" onClick={approveAll}><CheckCheck size={16} /> אישור הכל</button>
-        </div>
+        <Group title={`ממתינים לאישור · ${pending.length}`} action={pending.length > 1 ? { label: 'אישור הכל', onClick: approveAll } : undefined}>
+          {pending.map((s) => (
+            <Row
+              key={s.id}
+              title={<>{weekdayHe(s.start)} {formatDate(s.start)}{flag(s)}</>}
+              sub={`${toTimeStr(s.start)} עד ${s.end ? toTimeStr(s.end) : 'עכשיו'}`}
+              onClick={() => setReview(s)}
+            />
+          ))}
+        </Group>
       )}
 
       <Group>
-        <Row
-          icon={Tag}
-          title="תעריף"
-          sub={currentRate ? `${formatMoney(currentRate.rate)} לשעה · נקבע ע״י המנהל` : 'לא נקבע — לפי התעריף של העובד'}
-          onClick={() => setDialog('rate')}
-        />
-        <Row icon={Pencil} color="#6366f1" title="כינוי / תפקיד" sub={member?.nickname || 'ללא'} onClick={() => setDialog('nick')} />
         {fullMonth && (
           <Row
-            icon={monthApproved ? Lock : Check}
-            color={monthApproved ? '#16a34a' : '#0f766e'}
-            title={monthApproved ? `החודש אושר ונעול` : `אישור החודש ${periodLabel(period)}`}
+            title={monthApproved ? `${periodLabel(period)} אושר ונעול` : `אישור חודש ${periodLabel(period)}`}
             sub={monthApproved ? 'לחיצה לביטול האישור' : 'נועל את הרישומים לעריכה אצל העובד'}
             onClick={toggleMonth}
           />
         )}
-        <Row icon={Download} color="#0284c7" title="ייצוא דוח לעובד" onClick={() => setDialog('export')} />
+        <Row title="תפקיד / כינוי" right={<span className="muted">{member?.nickname || 'ללא'}</span>} onClick={() => setDialog('nick')} />
+        <Row
+          title="תעריף"
+          right={<span className="muted">{currentRate ? `${formatMoney(currentRate.rate)} מ־${dateKeyToDisplay(currentRate.from).slice(0, 8)}` : 'לפי העובד'}</span>}
+          onClick={() => setDialog('rate')}
+        />
       </Group>
 
-      {loading ? (
-        <p className="muted center">טוען…</p>
-      ) : days.length === 0 ? (
-        <div className="empty small">אין רישומים בתקופה זו.</div>
-      ) : (
-        <table className="hours">
-          <thead>
-            <tr><th>תאריך</th><th>התחלה</th><th>סיום</th><th>סה"כ</th></tr>
-          </thead>
-          <tbody>
-            {days.map(([key, list]) => {
-              const total = list.filter((s) => !s.deleted && s.end !== null).reduce((a, s) => a + (s.end! - s.start), 0);
-              return (
-                <Fragment key={key}>
-                  <tr className="day-head">
-                    <td colSpan={3}>{weekdayHe(dayMs(key))} {dateKeyToDisplay(key).slice(0, 5)}</td>
-                    <td className="total">{formatHM(total)}</td>
-                  </tr>
-                  {list.map((s) => (
-                    <tr key={s.id} className={`entry ${s.approval === 'pending' ? 'is-pending' : ''} ${s.deleted ? 'is-deleted' : ''}`} onClick={() => setReview(s)}>
-                      <td>
-                        {s.approval === 'pending' && <span className="flag pending">{s.deleted ? 'בקשת מחיקה' : s.pendingPrev?.new ? 'חדש' : 'שינוי'}</span>}
-                        {s.managerEdited && s.approval !== 'pending' && <span className="flag edited">תוקן</span>}
-                      </td>
-                      <td>{toTimeStr(s.start)}</td>
-                      <td>{s.end === null ? <span className="live">עובד…</span> : toTimeStr(s.end)}</td>
-                      <td></td>
-                    </tr>
-                  ))}
-                </Fragment>
-              );
-            })}
-          </tbody>
-        </table>
-      )}
+      <Group title={`רישומים · ${periodLabel(period)}`} action={closed.length ? { label: 'ייצוא', onClick: () => setDialog('export') } : undefined}>
+        {loading && <div className="sgroup-pad muted">טוען…</div>}
+        {!loading && entries.length === 0 && <div className="sgroup-pad muted">אין רישומים בתקופה זו.</div>}
+        {entries.map((s) => (
+          <Row
+            key={s.id}
+            title={<>{weekdayHe(s.start)} {dateKeyToDisplay(toDateKey(s.start)).slice(0, 5)} · {toTimeStr(s.start)} עד {s.end ? toTimeStr(s.end) : 'עכשיו'}{flag(s)}</>}
+            right={<b className={`num ${s.deleted ? 'muted' : ''}`}>{s.end ? formatHM(s.end - s.start) : <span className="live-num">עובד</span>}</b>}
+            onClick={() => setReview(s)}
+            chevron={false}
+          />
+        ))}
+      </Group>
 
       {review && (
         <ReviewDialog
