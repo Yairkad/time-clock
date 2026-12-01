@@ -26,6 +26,15 @@ export function Onboarding() {
   const [name, setName] = useState(service.settings().profileName);
   const [rate, setRate] = useState('');
   const [code, setCode] = useState(peekInviteCode);
+  // The app was opened from an invite link (timeclock://join/<code>) during onboarding.
+  useEffect(() => {
+    const onInvite = () => {
+      const c = peekInviteCode();
+      if (c) setCode(c);
+    };
+    window.addEventListener('tc-invite', onInvite);
+    return () => window.removeEventListener('tc-invite', onInvite);
+  }, []);
   const [bizName, setBizName] = useState('');
   const [username, setUsername] = useState(() => suggestUsername(service.settings().profileName));
   const [userEdited, setUserEdited] = useState(false);
