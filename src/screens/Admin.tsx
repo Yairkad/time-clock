@@ -291,6 +291,17 @@ function BusinessView({ b, onBack, onChanged }: { b: AdminBusiness; onBack: () =
   };
   const suspended = !!b.suspended_at;
 
+  const newCode = async () => {
+    if (!team || !(await confirm({ title: 'קוד הצטרפות חדש', message: `הקוד ${b.join_code} יפסיק לעבוד. עובדים קיימים נשארים.`, confirmText: 'יצירת קוד חדש' }))) return;
+    try {
+      const code = await team.regenerateCode(b.id);
+      toast(`הקוד החדש: ${code}`);
+      await onChanged();
+    } catch (e) {
+      toast((e as Error).message, 'error');
+    }
+  };
+
   const toggle = async () => {
     const ok = await confirm({
       title: suspended ? 'הפעלת העסק מחדש' : 'השבתת העסק',
@@ -359,7 +370,7 @@ function BusinessView({ b, onBack, onChanged }: { b: AdminBusiness; onBack: () =
           right={<span className={hasOwner(b) ? 'muted' : 'accent-text'}>{hasOwner(b) ? [b.owner_name, b.owner_username].filter(Boolean).join(' · ') : 'הגדרת מנהל'}</span>}
           onClick={() => setDialog('owner')}
         />
-        <Row title="קוד הצטרפות" right={<span className="muted" dir="ltr">{b.join_code}</span>} />
+        <Row title="קוד הצטרפות" sub="לחיצה ליצירת קוד חדש" right={<span className="muted" dir="ltr">{b.join_code}</span>} onClick={busy ? undefined : newCode} chevron={false} />
         <Row title="נפתח" right={<span className="muted">{formatDate(Date.parse(b.created_at))}</span>} />
         <Row title="רישום אחרון" right={<span className="muted">{b.last_activity ? ago(b.last_activity) : 'אין'}</span>} />
         {hasOwner(b) && <Row title="המנהל נכנס" right={<span className="muted">{b.owner_last_seen ? ago(b.owner_last_seen) : 'לא ידוע'}</span>} />}

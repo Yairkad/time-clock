@@ -1,5 +1,5 @@
 -- Phase 11: overtime / Shabbat rules per employee (override of the business default),
--- and bank details the employee chooses to share with their employers (for payroll).
+-- bank details the employee chooses to share with their employers (for payroll), and a new join code on demand.
 -- Run once after manager-phase10.sql. Safe to run again.
 
 -- null = follow the business rules.
@@ -89,3 +89,23 @@ create trigger business_members_bank before insert on public.business_members
 revoke all on function public.set_member_pay_rules(uuid, uuid, jsonb), public.update_my_bank(jsonb),
   public.tc_member_pay_rules(uuid, uuid) from public, anon;
 grant execute on function public.set_member_pay_rules(uuid, uuid, jsonb), public.update_my_bank(jsonb) to authenticated;
+
+-- A new join code (e.g. the old one leaked). Members who already joined stay; the old code stops working.
+create or replace function public.regenerate_join_code(p_business uuid)
+returns text language plpgsql security definer set search_path = '' as $$
+declare code text;
+begin
+  if not (public.tc_owns_business(p_business) or public.tc_is_admin()) then raise exception 'not the owner'; end if;
+  loop
+    code := upper(substr(md5(random()::text), 1, 3)) || '-' || lpad((floor(random() * 10000))::int::text, 4, '0');
+    exit when not exists (select 1 from public.businesses where join_code = code);
+  end loop;
+  update public.businesses set join_code = code where id = p_business;
+  if public.tc_is_admin() and not public.tc_owns_business(p_business) then
+    perform public.tc_audit('regenerate_join_code', (select name from public.businesses where id = p_business), '');
+  end if;
+  return code;
+end;
+$$;
+revoke all on function public.regenerate_join_code(uuid) from public, anon;
+grant execute on function public.regenerate_join_code(uuid) to authenticated;

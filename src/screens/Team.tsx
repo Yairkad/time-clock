@@ -16,7 +16,7 @@ export function Team({ path, go }: { path: string; go: (p: string) => void }) {
 }
 
 export async function shareInvite(name: string, code: string, toast: (m: string) => void) {
-  const text = `הזמנה להצטרף ל"${name}" באפליקציית שעון נוכחות.\nהתקנה והצטרפות: ${inviteLink(code)}\nקוד הצטרפות: ${code}\n(כבר מותקן? הגדרות ← עסקים וצוות ← הצטרפות לעסק בקוד)`;
+  const text = `הזמנה להצטרף ל"${name}" באפליקציית שעון נוכחות.\nהתקנה והצטרפות בלחיצה: ${inviteLink(code)}\n\nקוד ההצטרפות:\n${code}`;
   try {
     if (navigator.share) await navigator.share({ text });
     else {

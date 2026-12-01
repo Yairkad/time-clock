@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useDialogs } from '../components/Dialogs';
 import { SyncPanel } from '../components/SyncPanel';
 import { useData, useSync, useTeam } from '../data/context';
-import { peekInviteCode, takeInviteCode } from '../invite';
+import { extractCode, peekInviteCode, takeInviteCode } from '../invite';
+import { CodeInput } from '../components/CodeInput';
 import { suggestUsername } from '../data/username';
 
 type Role = 'self' | 'employee' | 'manager';
@@ -124,8 +125,9 @@ export function Onboarding() {
   const join = () =>
     run(async () => {
       if (!team) throw new Error('הסנכרון לענן לא מוגדר');
-      if (!code.trim()) throw new Error('יש להזין קוד הצטרפות');
-      const b = await team.joinBusiness(code, name.trim());
+      const c = extractCode(code);
+      if (!c) throw new Error('יש להזין את קוד ההצטרפות המלא (3 תווים ו־4 ספרות)');
+      const b = await team.joinBusiness(c, name.trim());
       const r = rate ? Number(rate) : 0;
       const e = service.employers().find((x) => x.businessId === b.id) ?? (await service.addEmployer({ name: b.name, rate: r, businessId: b.id }));
       await service.updateSettings({ activeEmployerId: e.id });
@@ -271,7 +273,7 @@ export function Onboarding() {
           {dots}
           <h2>קוד הצטרפות</h2>
           <p className="muted">הזן את הקוד שקיבלת מהמעסיק. המעסיק יראה רק את השעות שתרשום אצלו.</p>
-          <input className="ob-input code-input" dir="ltr" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="ABC-1234" autoFocus />
+          <CodeInput value={code} onChange={setCode} autoFocus={!code} />
           <input className="ob-input" type="number" inputMode="decimal" min="0" step="0.01" value={rate} onChange={(e) => setRate(e.target.value)} placeholder="תעריף לשעה (אם המעסיק לא קבע)" />
           <button className="btn primary wide" disabled={busy} onClick={join}>{busy ? '…' : 'הצטרפות'}</button>
         </div>

@@ -253,6 +253,13 @@ export class TeamService {
     if (error) throw teamError(error);
   }
 
+  /** A new join code; the old one stops working (members stay). */
+  async regenerateCode(businessId: string): Promise<string> {
+    const { data, error } = await this.db.rpc('regenerate_join_code', { p_business: businessId });
+    if (error) throw teamError(error);
+    return data as string;
+  }
+
   async renameBusiness(businessId: string, name: string) {
     const { error } = await this.db.from('businesses').update({ name: name.trim() }).eq('id', businessId);
     if (error) throw teamError(error);

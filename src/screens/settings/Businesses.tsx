@@ -5,7 +5,8 @@ import { Group, Row } from '../../components/SettingsList';
 import { useData, useSync, useTeam } from '../../data/context';
 import type { Employer } from '../../domain/types';
 import { businessSetting, type BusinessRequest } from '../../data/team';
-import { takeInviteCode } from '../../invite';
+import { extractCode, takeInviteCode } from '../../invite';
+import { CodeInput } from '../../components/CodeInput';
 
 /** Settings group: the business you own (manager) and businesses you joined (employee). */
 export function BusinessesGroup({ go }: { go: (path: string) => void }) {
@@ -38,11 +39,16 @@ export function BusinessesGroup({ go }: { go: (path: string) => void }) {
   // Opened from an invite link: offer to join with the code filled in.
   useEffect(() => {
     if (!signedIn) return;
-    const c = takeInviteCode();
-    if (c) {
-      setInviteCode(c);
-      setDialog('join');
-    }
+    const check = () => {
+      const c = takeInviteCode();
+      if (c) {
+        setInviteCode(c);
+        setDialog('join');
+      }
+    };
+    check();
+    window.addEventListener('tc-invite', check);
+    return () => window.removeEventListener('tc-invite', check);
   }, [signedIn]);
 
   if (!team) return null;
@@ -153,12 +159,13 @@ export function JoinDialog({ onClose, initialCode = '' }: { onClose: () => void;
   const [busy, setBusy] = useState(false);
   const save = async () => {
     const r = rate ? Number(rate) : 0;
-    if (!code.trim()) return toast('יש להזין קוד', 'error');
+    const c = extractCode(code);
+    if (!c) return toast('יש להזין את קוד ההצטרפות המלא (3 תווים ו־4 ספרות)', 'error');
     if (!(r >= 0)) return toast('תעריף לא תקין', 'error');
     setBusy(true);
     try {
       const s = service.settings();
-      const b = await team.joinBusiness(code, s.profileName || s.defaultEmployeeName);
+      const b = await team.joinBusiness(c, s.profileName || s.defaultEmployeeName);
       const existing = service.employers().find((e) => e.businessId === b.id);
       const e = existing ?? (await service.addEmployer({ name: b.name, rate: r, businessId: b.id }));
       await service.updateSettings({ activeEmployerId: e.id });
@@ -176,7 +183,7 @@ export function JoinDialog({ onClose, initialCode = '' }: { onClose: () => void;
       <div className="form">
         <label>
           קוד הצטרפות
-          <input className="code-input" dir="ltr" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="ABC-1234" autoFocus />
+          <CodeInput value={code} onChange={setCode} autoFocus={!code} />
         </label>
         <label>
           תעריף שעתי (₪)

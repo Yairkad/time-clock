@@ -160,6 +160,23 @@ function ManagementSettings({ go, mode, hasPersonal, onCreate }: { go: (p: strin
   const [annOpen, setAnnOpen] = useState(false);
   const b = service.settings().business;
 
+  const newCode = async () => {
+    if (!b || !team) return;
+    const ok = await confirm({
+      title: 'יצירת קוד הצטרפות חדש',
+      message: `הקוד ${b.code} יפסיק לעבוד מיד. עובדים שכבר הצטרפו נשארים — רק מצטרפים חדשים יצטרכו את הקוד החדש.`,
+      confirmText: 'יצירת קוד חדש',
+    });
+    if (!ok) return;
+    try {
+      const code = await team.regenerateCode(b.id);
+      await service.updateSettings({ business: { ...b, code } });
+      toast(`הקוד החדש: ${code}`);
+    } catch (e) {
+      toast((e as Error).message, 'error');
+    }
+  };
+
   const remove = async () => {
     if (!b || !team) return;
     const ok = await confirm({
@@ -197,6 +214,7 @@ function ManagementSettings({ go, mode, hasPersonal, onCreate }: { go: (p: strin
             chevron={false}
           />
           <Row title={<span className="accent-text">הזמנת עובד</span>} onClick={() => void shareInvite(b.name, b.code, toast)} chevron={false} />
+          {!b.suspended && <Row title="יצירת קוד חדש" sub="אם הקוד הגיע למי שלא צריך — הישן יפסיק לעבוד" onClick={newCode} chevron={false} />}
           {!b.suspended && (
             <Row
               title="שעות נוספות ושבת"
