@@ -253,7 +253,7 @@ export function BizApprovals() {
           onClose={() => setReview(null)}
           onApprove={() => run(() => team!.approve(review.id), 'אושר').then(() => setReview(null))}
           onReject={() => run(() => team!.reject(review.id), 'נדחה').then(() => setReview(null))}
-          onEdit={(start, end) => run(() => team!.editShift(review.id, start, end), 'הרישום תוקן').then(() => setReview(null))}
+          onEdit={(start, end, brk) => run(() => team!.editShift(review.id, start, end, brk), 'הרישום תוקן').then(() => setReview(null))}
         />
       )}
     </div>

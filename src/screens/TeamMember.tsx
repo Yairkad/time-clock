@@ -10,7 +10,7 @@ import { TimeInput } from '../components/TimeInput';
 import { useData, useTeam } from '../data/context';
 import type { Member, TeamShift } from '../data/team';
 import {
-  buildInterval, combine, dateKeyToDisplay, formatDate, formatHM, formatMoney, monthPeriod,
+  buildInterval, combine, dateKeyToDisplay, durationMs, formatDate, formatHM, formatMoney, monthPeriod, payBreakdown,
   periodLabel, toDateKey, toTimeStr, weekdayHe,
 } from '../domain/calc';
 import type { Employer, Shift } from '../domain/types';
@@ -29,7 +29,7 @@ export function TeamMember({ userId, onBack }: { userId: string; onBack: () => v
   const business = service.settings().business!;
   const [period, setPeriod] = usePeriod();
   const [review, setReview] = useState<TeamShift | null>(null);
-  const [dialog, setDialog] = useState<'rate' | 'nick' | 'export' | null>(null);
+  const [dialog, setDialog] = useState<'rate' | 'nick' | 'export' | 'add' | 'remove' | null>(null);
 
   const { data, loading, reload } = useCached(
     `biz:${business.id}:member:${userId}:${period.from}:${period.to}`,
@@ -58,17 +58,17 @@ export function TeamMember({ userId, onBack }: { userId: string; onBack: () => v
   const visible = shifts.filter((s) => !s.deleted);
   const pending = shifts.filter((s) => s.approval === 'pending');
   const closed = visible.filter((s) => s.end !== null);
+  const rules = business.payRules;
   const totals = useMemo(() => {
     const days = new Set<string>();
     let ms = 0;
-    let wage = 0;
     for (const s of closed) {
-      ms += s.end! - s.start;
-      wage += ((s.end! - s.start) / 3_600_000) * s.rate;
+      ms += durationMs(s);
       days.add(toDateKey(s.start));
     }
-    return { ms, wage, days: days.size };
-  }, [closed]);
+    const pay = payBreakdown(closed, rules);
+    return { ms, wage: pay.total, extra: pay.extra, overtimeMs: pay.overtimeMs, days: days.size };
+  }, [closed, rules]);
   // Newest first, including pending deletions so they can be reviewed.
   const entries = useMemo(() => [...shifts].sort((a, b) => b.start - a.start), [shifts]);
 
@@ -118,9 +118,9 @@ export function TeamMember({ userId, onBack }: { userId: string; onBack: () => v
   };
 
   // Report export reuses the employee report with a synthetic employer.
-  const exportEmployer: Employer = { id: 'team', name: business.name, employeeName: name, rates: [], createdAt: 0, updatedAt: 0, deleted: false };
+  const exportEmployer: Employer = { id: 'team', name: business.name, employeeName: name, rates: [], payRules: rules, createdAt: 0, updatedAt: 0, deleted: false };
   const exportShifts: Shift[] = closed.map((s) => ({
-    id: s.id, employerId: 'team', start: s.start, end: s.end, rate: s.rate, createdAt: 0, updatedAt: 0, deleted: false,
+    id: s.id, employerId: 'team', start: s.start, end: s.end, rate: s.rate, breakMin: s.breakMin, createdAt: 0, updatedAt: 0, deleted: false,
   }));
 
   const status = member?.status === 'left' ? 'עזב/ה את העסק' : live ? `בעבודה מ־${toTimeStr(live.start)}` : '';
@@ -143,7 +143,10 @@ export function TeamMember({ userId, onBack }: { userId: string; onBack: () => v
 
       <div className="admin-tiles">
         <div className="admin-tile"><small>שעות</small><b>{formatHM(totals.ms)}</b><span>{totals.days} ימי עבודה</span></div>
-        <div className="admin-tile"><small>שכר</small><b>{formatMoney(totals.wage)}</b><span>{currentRate ? `${formatMoney(currentRate.rate)} לשעה` : 'לפי תעריף העובד'}</span></div>
+        <div className="admin-tile">
+          <small>שכר</small><b>{formatMoney(totals.wage)}</b>
+          <span>{currentRate ? `${formatMoney(currentRate.rate)} לשעה` : 'לפי תעריף העובד'}{totals.extra > 0.5 ? ` · כולל ${formatMoney(totals.extra)} נוספות/שבת` : ''}</span>
+        </div>
       </div>
 
       {pending.length > 0 && (
@@ -173,16 +176,24 @@ export function TeamMember({ userId, onBack }: { userId: string; onBack: () => v
           right={<span className="muted">{currentRate ? `${formatMoney(currentRate.rate)} מ־${dateKeyToDisplay(currentRate.from).slice(0, 8)}` : 'לפי העובד'}</span>}
           onClick={() => setDialog('rate')}
         />
+        {member?.status === 'active' && <Row title="הסרה מהעסק" danger onClick={() => setDialog('remove')} chevron={false} />}
       </Group>
 
-      <Group title={`רישומים · ${periodLabel(period)}`} action={closed.length ? { label: 'ייצוא', onClick: () => setDialog('export') } : undefined}>
+      <div className="member-actions">
+        {member?.status !== 'left' && <button className="btn small-btn primary" onClick={() => setDialog('add')}>הוספת רישום</button>}
+        {live && <button className="btn small-btn" onClick={() => setReview(live)}>סיום המשמרת הפתוחה</button>}
+        {closed.length > 0 && <button className="btn small-btn" onClick={() => setDialog('export')}>ייצוא</button>}
+      </div>
+
+      <Group title={`רישומים · ${periodLabel(period)}`}>
         {loading && <div className="sgroup-pad muted">טוען…</div>}
         {!loading && entries.length === 0 && <div className="sgroup-pad muted">אין רישומים בתקופה זו.</div>}
         {entries.map((s) => (
           <Row
             key={s.id}
             title={<>{weekdayHe(s.start)} {dateKeyToDisplay(toDateKey(s.start)).slice(0, 5)} · {toTimeStr(s.start)} עד {s.end ? toTimeStr(s.end) : 'עכשיו'}{flag(s)}</>}
-            right={<b className={`num ${s.deleted ? 'muted' : ''}`}>{s.end ? formatHM(s.end - s.start) : <span className="live-num">עובד</span>}</b>}
+            sub={[s.breakMin ? `הפסקה ${s.breakMin} דק׳` : '', s.note ? `“${s.note}”` : ''].filter(Boolean).join(' · ') || undefined}
+            right={<b className={`num ${s.deleted ? 'muted' : ''}`}>{s.end ? formatHM(durationMs(s)) : <span className="live-num">עובד</span>}</b>}
             onClick={() => setReview(s)}
             chevron={false}
           />
@@ -195,7 +206,21 @@ export function TeamMember({ userId, onBack }: { userId: string; onBack: () => v
           onClose={() => setReview(null)}
           onApprove={() => run(() => team.approve(review.id), 'השינוי אושר').then(() => setReview(null))}
           onReject={() => run(() => team.reject(review.id), 'השינוי נדחה והוחזר למצב הקודם').then(() => setReview(null))}
-          onEdit={(start, end) => run(() => team.editShift(review.id, start, end), 'הרישום תוקן').then(() => setReview(null))}
+          onEdit={(start, end, brk) => run(() => team.editShift(review.id, start, end, brk), 'הרישום תוקן').then(() => setReview(null))}
+          onDelete={() => run(() => team.deleteMemberShift(review.id), 'הרישום נמחק').then(() => setReview(null))}
+        />
+      )}
+      {dialog === 'add' && (
+        <AddShiftDialog
+          onClose={() => setDialog(null)}
+          onSave={(start, end, brk, note) => run(() => team.addMemberShift(business.id, userId, start, end, brk, note), 'הרישום נוסף').then(() => setDialog(null))}
+        />
+      )}
+      {dialog === 'remove' && (
+        <RemoveDialog
+          name={name}
+          onClose={() => setDialog(null)}
+          onRemove={(keep) => run(() => team.removeMember(business.id, userId, keep), 'העובד הוסר מהעסק').then(() => { setDialog(null); onBack(); })}
         />
       )}
       {dialog === 'rate' && (
@@ -220,28 +245,41 @@ export function TeamMember({ userId, onBack }: { userId: string; onBack: () => v
   );
 }
 
-export function ReviewDialog({ shift, onClose, onApprove, onReject, onEdit }: {
+export function ReviewDialog({ shift, onClose, onApprove, onReject, onEdit, onDelete }: {
   shift: TeamShift;
   onClose: () => void;
   onApprove: () => void;
   onReject: () => void;
-  onEdit: (start: number, end: number | null) => void;
+  onEdit: (start: number, end: number | null, breakMin: number) => void;
+  onDelete?: () => void;
 }) {
-  const { toast } = useDialogs();
+  const { toast, confirm } = useDialogs();
   const [date, setDate] = useState(toDateKey(shift.start));
   const [startTime, setStartTime] = useState(toTimeStr(shift.start));
   const [endTime, setEndTime] = useState(shift.end ? toTimeStr(shift.end) : '');
+  const [breakMin, setBreakMin] = useState(shift.breakMin ? String(shift.breakMin) : '');
+  const brk = Math.max(0, Math.round(Number(breakMin) || 0));
   const prev = shift.pendingPrev;
+  const live = shift.end === null;
+  const endNow = () => {
+    const now = Date.now();
+    if (now <= shift.start) return;
+    onEdit(shift.start, now, brk);
+  };
+  const remove = async () => {
+    if (onDelete && (await confirm({ title: 'מחיקת רישום', message: 'למחוק את הרישום? העובד יקבל על כך הודעה.', confirmText: 'מחיקה', danger: true }))) onDelete();
+  };
   const save = () => {
     if (!date || !startTime) return toast('יש למלא תאריך ושעת כניסה', 'error');
-    if (shift.end === null && !endTime) return onEdit(combine(date, startTime), null);
+    if (live && !endTime) return onEdit(combine(date, startTime), null, brk);
     if (!endTime) return toast('יש למלא שעת יציאה', 'error');
     const { start, end } = buildInterval(date, startTime, endTime);
     // Keep exact stored times for untouched fields.
     const s = startTime === toTimeStr(shift.start) && date === toDateKey(shift.start) ? shift.start : start;
     const e = shift.end && endTime === toTimeStr(shift.end) && date === toDateKey(shift.start) ? shift.end : end;
     if (e <= s) return toast('שעת היציאה חייבת להיות אחרי הכניסה', 'error');
-    onEdit(s, e);
+    if (brk * 60_000 >= e - s) return toast('ההפסקה ארוכה מהרישום', 'error');
+    onEdit(s, e, brk);
   };
   const describe = (start?: number, end?: number | null) =>
     start ? `${formatDate(start)} · ${toTimeStr(start)} עד ${end ? toTimeStr(end) : 'עכשיו'}` : '—';
@@ -283,12 +321,19 @@ export function ReviewDialog({ shift, onClose, onApprove, onReject, onEdit }: {
               </label>
               <label>
                 שעת יציאה
-                {shift.end === null ? <input type="text" value="עדיין עובד" disabled /> : <TimeInput value={endTime} onChange={setEndTime} />}
+                <TimeInput value={endTime} onChange={setEndTime} />
+                {live && <span className="muted small-text">עדיין עובד — אפשר להזין שעת סיום</span>}
               </label>
             </div>
+            <label>
+              הפסקה (דקות)
+              <input type="number" inputMode="numeric" min="0" step="5" value={breakMin} onChange={(e) => setBreakMin(e.target.value)} placeholder="0" />
+            </label>
           </div>
           <div className="actions">
-            <button className="btn primary" onClick={save}>שמירת תיקון</button>
+            {live && <button className="btn primary" onClick={endNow}>סיום עכשיו</button>}
+            <button className={`btn ${live ? '' : 'primary'}`} onClick={save}>שמירת תיקון</button>
+            {onDelete && shift.approval !== 'pending' && !live && <button className="btn danger-outline" onClick={remove}>מחיקה</button>}
             <button className="btn" onClick={onClose}>סגירה</button>
           </div>
         </>
@@ -357,6 +402,73 @@ function NickDialog({ initial, onClose, onSave }: { initial: string; onClose: ()
       </div>
       <div className="actions">
         <button className="btn primary" onClick={() => onSave(v)}>שמירה</button>
+        <button className="btn" onClick={onClose}>ביטול</button>
+      </div>
+    </Modal>
+  );
+}
+
+function AddShiftDialog({ onClose, onSave }: { onClose: () => void; onSave: (start: number, end: number, breakMin: number, note: string) => void }) {
+  const { toast } = useDialogs();
+  const [date, setDate] = useState(toDateKey(Date.now()));
+  const [startTime, setStartTime] = useState('');
+  const [endTime, setEndTime] = useState('');
+  const [breakMin, setBreakMin] = useState('');
+  const [note, setNote] = useState('');
+  const save = () => {
+    if (!date || !startTime || !endTime) return toast('יש למלא תאריך ושעות', 'error');
+    const { start, end } = buildInterval(date, startTime, endTime);
+    const brk = Math.max(0, Math.round(Number(breakMin) || 0));
+    if (end - start > 24 * 3_600_000) return toast('רישום לא יכול להיות ארוך מ־24 שעות', 'error');
+    if (brk * 60_000 >= end - start) return toast('ההפסקה ארוכה מהרישום', 'error');
+    onSave(start, end, brk, note);
+  };
+  return (
+    <Modal title="הוספת רישום לעובד" onClose={onClose}>
+      <div className="form">
+        <label>
+          תאריך
+          <input type="date" value={date} max={toDateKey(Date.now())} onChange={(e) => setDate(e.target.value)} />
+        </label>
+        <div className="row2">
+          <label>
+            שעת כניסה
+            <TimeInput value={startTime} onChange={setStartTime} />
+          </label>
+          <label>
+            שעת יציאה
+            <TimeInput value={endTime} onChange={setEndTime} />
+          </label>
+        </div>
+        <label>
+          הפסקה (דקות)
+          <input type="number" inputMode="numeric" min="0" step="5" value={breakMin} onChange={(e) => setBreakMin(e.target.value)} placeholder="0" />
+        </label>
+        <label>
+          הערה
+          <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="אופציונלי" />
+        </label>
+        <p className="muted small-text">הרישום נשמר כמאושר, והעובד יקבל הודעה שהמנהל הוסיף אותו.</p>
+      </div>
+      <div className="actions">
+        <button className="btn primary" onClick={save}>הוספה</button>
+        <button className="btn" onClick={onClose}>ביטול</button>
+      </div>
+    </Modal>
+  );
+}
+
+function RemoveDialog({ name, onClose, onRemove }: { name: string; onClose: () => void; onRemove: (keepHistory: boolean) => void }) {
+  const [keep, setKeep] = useState(true);
+  return (
+    <Modal title={`הסרת ${name} מהעסק`} onClose={onClose}>
+      <p>העובד יפסיק להופיע בצוות, והשעות שלו יישארו אצלו כמעסיק פרטי. שינויים שממתינים לאישור יאושרו כמו שהם.</p>
+      <label className="check">
+        <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} />
+        להשאיר אצלי את השעות הקודמות שלו (לצורך שכר)
+      </label>
+      <div className="actions">
+        <button className="btn danger" onClick={() => onRemove(keep)}>הסרה</button>
         <button className="btn" onClick={onClose}>ביטול</button>
       </div>
     </Modal>

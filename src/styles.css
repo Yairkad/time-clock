@@ -588,3 +588,4 @@ input:disabled { opacity: .6; }
 .flag.rejected { background: #fee2e2; color: #b91c1c; }
 .flag.brk { background: var(--seg-bg); color: var(--muted); }
 .form textarea { font-family: inherit; resize: vertical; }
+.member-actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
