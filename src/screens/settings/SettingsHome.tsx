@@ -1,10 +1,15 @@
-import { Clock, Download, Info, Plus, RefreshCw, Upload } from 'lucide-react';
+import { Bell, Clock, Download, Info, Plus, RefreshCw, Upload } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Avatar } from '../../components/Avatar';
 import { Modal, useDialogs } from '../../components/Dialogs';
 import { Group, Row } from '../../components/SettingsList';
 import { useData, useSync, useTeam } from '../../data/context';
-import { currentRate, formatMoney } from '../../domain/calc';
+import { currentRate, formatDate, formatMoney, hasPayRules } from '../../domain/calc';
+import type { PayRules } from '../../domain/types';
+import { PayRulesGroup } from './EmployerScreen';
+import { useCached } from '../../data/useCached';
+import type { Announcement } from '../../data/team';
+import { Trash2 } from 'lucide-react';
 import { download } from '../../export/report';
 import { BusinessesGroup, CreateDialog } from './Businesses';
 import type { Mode } from '../../nav';
@@ -16,6 +21,7 @@ export function SettingsHome({ go, mode, hasPersonal }: { go: (path: string) => 
   const { confirm, toast } = useDialogs();
   const fileRef = useRef<HTMLInputElement>(null);
   const [editTarget, setEditTarget] = useState(false);
+  const [editLong, setEditLong] = useState(false);
   const [creating, setCreating] = useState(false);
   const settings = service.settings();
   const employers = service.employers();
@@ -103,6 +109,14 @@ export function SettingsHome({ go, mode, hasPersonal }: { go: (path: string) => 
           right={<span className="muted">{settings.dailyTargetHours} שעות</span>}
           onClick={() => setEditTarget(true)}
         />
+        <Row
+          icon={Bell}
+          color="#d97706"
+          title="תזכורת לרישום שלא נסגר"
+          sub="התראה כשהרישום פתוח יותר מדי זמן"
+          right={<span className="muted">{(settings.longShiftHours ?? 10) > 0 ? `אחרי ${settings.longShiftHours ?? 10} שעות` : 'כבוי'}</span>}
+          onClick={() => setEditLong(true)}
+        />
       </Group>
 
       <Group title="נתונים">
@@ -129,6 +143,7 @@ export function SettingsHome({ go, mode, hasPersonal }: { go: (path: string) => 
         }}
       />
       {editTarget && <TargetDialog onClose={() => setEditTarget(false)} />}
+      {editLong && <LongShiftDialog onClose={() => setEditLong(false)} />}
       {creating && <CreateDialog admin onClose={() => setCreating(false)} onDone={() => { setCreating(false); go('today'); }} />}
     </div>
   );
@@ -140,6 +155,8 @@ function ManagementSettings({ go, mode, hasPersonal, onCreate }: { go: (p: strin
   const team = useTeam();
   const { toast, confirm } = useDialogs();
   const [renaming, setRenaming] = useState(false);
+  const [payOpen, setPayOpen] = useState(false);
+  const [annOpen, setAnnOpen] = useState(false);
   const b = service.settings().business;
 
   const remove = async () => {
@@ -179,10 +196,20 @@ function ManagementSettings({ go, mode, hasPersonal, onCreate }: { go: (p: strin
             chevron={false}
           />
           <Row title={<span className="accent-text">הזמנת עובד</span>} onClick={() => void shareInvite(b.name, b.code, toast)} chevron={false} />
+          {!b.suspended && (
+            <Row
+              title="שעות נוספות ושבת"
+              right={<span className="muted">{hasPayRules(b.payRules) ? [b.payRules?.overtime && 'נוספות', b.payRules?.shabbat && 'שבת'].filter(Boolean).join(' + ') : 'כבוי'}</span>}
+              onClick={() => setPayOpen(true)}
+            />
+          )}
+          {!b.suspended && <Row title="הודעות לעובדים" onClick={() => setAnnOpen(true)} />}
           {!b.suspended && <Row title="מחיקת העסק" danger onClick={remove} chevron={false} />}
         </Group>
       )}
       {renaming && b && <RenameBusinessDialog id={b.id} initial={b.name} onClose={() => setRenaming(false)} />}
+      {payOpen && b && <BusinessPayDialog onClose={() => setPayOpen(false)} />}
+      {annOpen && b && <AnnouncementsDialog businessId={b.id} onClose={() => setAnnOpen(false)} />}
       {(!hasPersonal || (mode === 'admin' && !b)) && (
         <Group title="עוד">
           {!hasPersonal && (
@@ -252,6 +279,116 @@ function TargetDialog({ onClose }: { onClose: () => void }) {
         <button className="btn primary" onClick={save}>שמירה</button>
         <button className="btn" onClick={onClose}>ביטול</button>
       </div>
+    </Modal>
+  );
+}
+
+function LongShiftDialog({ onClose }: { onClose: () => void }) {
+  const { service } = useData();
+  const [v, setV] = useState(String(service.settings().longShiftHours ?? 10));
+  const save = async () => {
+    const n = Number(v);
+    if (!(n >= 0 && n <= 24)) return;
+    await service.updateSettings({ longShiftHours: n });
+    onClose();
+  };
+  return (
+    <Modal title="תזכורת לרישום שלא נסגר" onClose={onClose}>
+      <div className="form">
+        <label>
+          להזכיר אחרי (שעות, 0 = כבוי)
+          <input type="number" inputMode="decimal" min="0" max="24" step="0.5" value={v} onChange={(e) => setV(e.target.value)} autoFocus />
+        </label>
+      </div>
+      <div className="actions">
+        <button className="btn primary" onClick={save}>שמירה</button>
+        <button className="btn" onClick={onClose}>ביטול</button>
+      </div>
+    </Modal>
+  );
+}
+
+function BusinessPayDialog({ onClose }: { onClose: () => void }) {
+  const { service } = useData();
+  const team = useTeam();
+  const { toast } = useDialogs();
+  const b = service.settings().business!;
+  const [rules, setRules] = useState<PayRules>(b.payRules ?? {});
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    if (!team) return;
+    setBusy(true);
+    try {
+      const next = hasPayRules(rules) ? rules : null;
+      await team.setPayRules(b.id, next);
+      await service.updateSettings({ business: { ...b, payRules: next } });
+      toast('נשמר — חל על כל העובדים');
+      onClose();
+    } catch (e) {
+      toast((e as Error).message, 'error');
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal title="שעות נוספות ושבת" onClose={onClose}>
+      <p className="muted small-text">הכללים חלים על כל העובדים בעסק: בחישוב השכר אצלך ובאפליקציה שלהם.</p>
+      <PayRulesGroup value={rules} onChange={setRules} />
+      <div className="actions">
+        <button className="btn primary" disabled={busy} onClick={save}>{busy ? '…' : 'שמירה'}</button>
+        <button className="btn" onClick={onClose}>ביטול</button>
+      </div>
+    </Modal>
+  );
+}
+
+function AnnouncementsDialog({ businessId, onClose }: { businessId: string; onClose: () => void }) {
+  const team = useTeam();
+  const { toast, confirm } = useDialogs();
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false);
+  const { data, reload } = useCached(`biz:${businessId}:ann`, () => team!.businessAnnouncements([businessId]), [] as Announcement[]);
+  const post = async () => {
+    if (!team || !msg.trim()) return;
+    setBusy(true);
+    try {
+      await team.postAnnouncement(businessId, msg);
+      setMsg('');
+      toast('ההודעה נשלחה לעובדים');
+      await reload();
+    } catch (e) {
+      toast((e as Error).message, 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const remove = async (id: number) => {
+    if (!team || !(await confirm({ title: 'מחיקת הודעה', message: 'למחוק את ההודעה?', confirmText: 'מחיקה', danger: true }))) return;
+    await team.deleteAnnouncement(id).catch((e) => toast((e as Error).message, 'error'));
+    await reload();
+  };
+  return (
+    <Modal title="הודעות לעובדים" onClose={onClose}>
+      <div className="form">
+        <label>
+          הודעה חדשה
+          <textarea rows={3} value={msg} onChange={(e) => setMsg(e.target.value)} placeholder="למשל: ביום שישי העסק סגור" autoFocus />
+        </label>
+        <span className="muted small-text">ההודעה תופיע במסך הראשי אצל כל העובדים.</span>
+      </div>
+      <div className="actions">
+        <button className="btn primary" disabled={busy || !msg.trim()} onClick={post}>{busy ? '…' : 'שליחה'}</button>
+        <button className="btn" onClick={onClose}>סגירה</button>
+      </div>
+      {data.length > 0 && (
+        <ul className="ann-list">
+          {data.map((a) => (
+            <li key={a.id}>
+              <span>{a.message}<small className="muted"> · {formatDate(Date.parse(a.created_at))}</small></span>
+              <button className="icon-btn" aria-label="מחיקה" onClick={() => void remove(a.id)}><Trash2 size={16} /></button>
+            </li>
+          ))}
+        </ul>
+      )}
     </Modal>
   );
 }

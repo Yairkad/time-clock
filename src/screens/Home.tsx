@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { OverlapList } from '../components/ShiftForm';
 import { SummaryLine } from '../components/SummaryLine';
 import { EmployeeUpdates } from '../components/EmployeeUpdates';
+import { MyPlans } from './Schedule';
 import { useDialogs } from '../components/Dialogs';
 import { useActiveEmployer, useData, useNow } from '../data/context';
 import {
@@ -67,6 +68,7 @@ export function Home({ goEmployers, goStats, goTeam, goJournal }: { goEmployers:
   const recent = shifts.slice(0, 6);
   const liveMs = activeHere ? durationMs(activeHere, now) : 0;
   const liveWage = activeHere ? wage(activeHere, now) : 0;
+  const longHours = service.settings().longShiftHours ?? 10;
   // Today's hours for the ring: closed entries + the running one.
   const targetMs = (service.settings().dailyTargetHours || 9) * 3_600_000;
   const todayMsLive = today.ms + (activeHere && inPeriod(activeHere, todayPeriod()) ? durationMs(activeHere, now) : 0);
@@ -138,6 +140,9 @@ export function Home({ goEmployers, goStats, goTeam, goJournal }: { goEmployers:
               שכר מצטבר: <b>{formatMoney(wage(activeHere, now))}</b>
               {todayMsLive > targetMs && <span className="over"> · +{formatHM(todayMsLive - targetMs)} מעבר ליעד</span>}
             </div>
+            {longHours > 0 && liveMs > longHours * 3_600_000 && (
+              <div className="warn"><TriangleAlert size={16} /> הרישום פתוח כבר {formatHM(liveMs)} — אולי שכחת לסיים? אפשר לסיים ולתקן את השעה ביומן.</div>
+            )}
             <button className="big-btn stop" onClick={end} disabled={busy}>סיום</button>
           </>
         ) : (
@@ -164,6 +169,7 @@ export function Home({ goEmployers, goStats, goTeam, goJournal }: { goEmployers:
       </div>
       <div className="home-b">
       <EmployeeUpdates />
+      <MyPlans />
       {/* Desktop: three stat cards; phone keeps the compact summary below. */}
       <div className="stat-row desk-only">
         {(

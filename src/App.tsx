@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { SyncBadge } from './components/SyncPanel';
 import { useDialogs } from './components/Dialogs';
 import { useData, useSync, useTeam } from './data/context';
-import { applyPendingActions, clearLegacyNotification, setManagerWatch, syncNativeState, TimeClock } from './native/timeclock';
+import { applyPendingActions, clearLegacyNotification, scheduleLongShiftReminder, setManagerWatch, syncNativeState, TimeClock } from './native/timeclock';
 import { SUPABASE_KEY, SUPABASE_URL } from './config';
 import { isNative } from './native/platform';
 import { UpdateDialog } from './components/UpdateDialog';
@@ -14,6 +14,7 @@ import { Stats } from './screens/Stats';
 import { Onboarding } from './screens/Onboarding';
 import { AdminAudit, AdminBusinesses, AdminDashboard, AdminUsers } from './screens/Admin';
 import { BizApprovals, BizReports, BizToday } from './screens/Business';
+import { BizSchedule } from './screens/Schedule';
 import { RoleSwitch } from './components/RoleSwitch';
 import { ALL_ROUTES, availableModes, modeOfRoute, navItems, resolveMode, type Mode } from './nav';
 import { Sidebar } from './components/Sidebar';
@@ -63,6 +64,12 @@ export function App() {
       activeEmployerName,
     });
   }, [currentEmployer?.id, currentEmployer?.name, currentEmployer?.color, active?.id, active?.start, activeEmployerName]);
+
+  // Reminder for an entry that was left running.
+  const longShiftHours = service.settings().longShiftHours ?? 10;
+  useEffect(() => {
+    void scheduleLongShiftReminder(active?.start ?? null, longShiftHours, activeEmployerName);
+  }, [active?.id, active?.start, longShiftHours, activeEmployerName]);
 
   // Employee side of manager mode: refresh months the manager approved (locked).
   const team = useTeam();
@@ -245,6 +252,7 @@ export function App() {
           {tab === 'approvals' && <BizApprovals />}
           {tab === 'team' && <Team path={route} go={go} />}
           {tab === 'reports' && <BizReports go={go} />}
+          {tab === 'schedule' && <BizSchedule go={go} />}
         </>
       )}
       {mode === 'admin' && (
@@ -296,7 +304,7 @@ export function App() {
 
       <nav className="tabs">
         {nav.filter((t) => !t.deskOnly).map((t) => (
-          <button key={t.id} className={tab === t.id || (tab === 'audit' && t.id === 'dash') ? 'on' : ''} onClick={() => go(t.id)}>
+          <button key={t.id} className={tab === t.id || (tab === 'audit' && t.id === 'dash') || (tab === 'schedule' && t.id === 'today') ? 'on' : ''} onClick={() => go(t.id)}>
             <t.Icon className="tab-icon" size={22} strokeWidth={t.id === tab ? 2.4 : 1.8} />
             <span>{t.label}</span>
           </button>

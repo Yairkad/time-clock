@@ -4,9 +4,10 @@ import { useDialogs } from '../components/Dialogs';
 import { PeriodPicker, usePeriod } from '../components/PeriodPicker';
 import { Group, Row } from '../components/SettingsList';
 import { useData, useNow, useTeam } from '../data/context';
-import type { CorrectionRequest, Member, TeamShift } from '../data/team';
+import type { CorrectionRequest, Member, ShiftPlan, TeamShift } from '../data/team';
+import { planStatus } from './Schedule';
 import { useCached } from '../data/useCached';
-import { currentMonthPeriod, durationMs, payBreakdown, periodLabel, formatDate, formatHM, formatHMS, formatMoney, toTimeStr, weekdayHe } from '../domain/calc';
+import { currentMonthPeriod, toDateKey, durationMs, payBreakdown, periodLabel, formatDate, formatHM, formatHMS, formatMoney, toTimeStr, weekdayHe } from '../domain/calc';
 import type { Period } from '../domain/types';
 import { exportTeam } from '../export/report';
 import { ReviewDialog } from './TeamMember';
@@ -119,6 +120,9 @@ export function BizToday({ go }: { go: (r: string) => void }) {
   const { data, loading } = useMonthTeam();
   const pending = usePending();
   const requests = useRequests();
+  const todayKey = toDateKey(Date.now());
+  const plans = useCached(b && !b.suspended ? `biz:${b.id}:plans-today:${todayKey}` : null, () => team!.plans(b!.id, todayKey, todayKey), [] as ShiftPlan[]);
+  useLive(plans.reload);
   const working = data.shifts.filter((s) => s.end === null);
   const now = useNow(1000, working.length > 0);
   if (!b) return null;
@@ -189,6 +193,20 @@ export function BizToday({ go }: { go: (r: string) => void }) {
                 right={<span className={`live-num ${now - s.start > LONG_OPEN_MS ? 'warn-num' : ''}`}>{formatHMS(now - s.start)}</span>}
                 onClick={() => go(`team/${s.user_id}`)}
                 chevron={false}
+              />
+            );
+          })}
+        </Group>
+        <Group title="סידור היום" action={{ label: 'סידור עבודה', onClick: () => go('schedule') }}>
+          {plans.data.length === 0 && <div className="sgroup-pad muted">אין משמרות מתוכננות להיום.</div>}
+          {plans.data.map((p) => {
+            const st = planStatus(p, data.shifts, now);
+            return (
+              <Row
+                key={p.id}
+                title={<>{memberName(byId.get(p.user_id))}{st && <span className={`tag ${st.cls}`}>{st.cls === 'bad' ? st.label : st.cls === 'warn' ? 'איחור' : 'הגיע/ה'}</span>}</>}
+                sub={`מתוכנן ${p.start_time}–${p.end_time}`}
+                onClick={() => go(`team/${p.user_id}`)}
               />
             );
           })}

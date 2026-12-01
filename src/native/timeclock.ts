@@ -96,3 +96,29 @@ export async function setManagerWatch(o: { business: string | null; url?: string
     console.warn('manager watch failed', e);
   }
 }
+
+const LONG_SHIFT_ID = 1002;
+
+/** Android: a reminder when the running entry passes `hours` (cancelled when it ends or the setting is off). */
+export async function scheduleLongShiftReminder(activeStart: number | null, hours: number, employerName: string) {
+  if (!isNative()) return;
+  try {
+    const { LocalNotifications } = await import('@capacitor/local-notifications');
+    await LocalNotifications.cancel({ notifications: [{ id: LONG_SHIFT_ID }] });
+    if (!activeStart || !(hours > 0)) return;
+    const at = activeStart + hours * 3_600_000;
+    if (at <= Date.now()) return;
+    const p = await LocalNotifications.checkPermissions();
+    if (p.display !== 'granted' && (await LocalNotifications.requestPermissions()).display !== 'granted') return;
+    await LocalNotifications.schedule({
+      notifications: [{
+        id: LONG_SHIFT_ID,
+        title: 'שכחת לסיים את הרישום?',
+        body: `הרישום אצל ${employerName} פתוח כבר ${hours} שעות.`,
+        schedule: { at: new Date(at), allowWhileIdle: true },
+      }],
+    });
+  } catch {
+    /* notifications unavailable */
+  }
+}
