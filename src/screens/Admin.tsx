@@ -42,6 +42,7 @@ const ACTIONS: Record<string, string> = {
   set_owner: 'הגדרת מנהל',
   remove_owner: 'הסרת מנהל',
   add_member: 'צירוף עובד',
+  owner_delete_business: 'מחיקת עסק ע״י המנהל',
 };
 
 // Shared cached data ---------------------------------------------------------

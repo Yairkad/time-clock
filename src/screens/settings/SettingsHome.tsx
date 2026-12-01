@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import { Avatar } from '../../components/Avatar';
 import { Modal, useDialogs } from '../../components/Dialogs';
 import { Group, Row } from '../../components/SettingsList';
-import { useData, useSync } from '../../data/context';
+import { useData, useSync, useTeam } from '../../data/context';
 import { currentRate, formatMoney } from '../../domain/calc';
 import { download } from '../../export/report';
 import { BusinessesGroup, CreateDialog } from './Businesses';
@@ -137,13 +137,41 @@ export function SettingsHome({ go, mode, hasPersonal }: { go: (path: string) => 
 /** Settings for the management roles: only what applies to them. */
 function ManagementSettings({ go, mode, hasPersonal, onCreate }: { go: (p: string) => void; mode: Mode; hasPersonal: boolean; onCreate: () => void }) {
   const { service } = useData();
-  const { toast } = useDialogs();
+  const team = useTeam();
+  const { toast, confirm } = useDialogs();
+  const [renaming, setRenaming] = useState(false);
   const b = service.settings().business;
+
+  const remove = async () => {
+    if (!b || !team) return;
+    const ok = await confirm({
+      title: 'מחיקת העסק',
+      message: (
+        <>
+          <p>למחוק לצמיתות את "{b.name}"?</p>
+          <p>הצוות, האישורים והתעריפים שקבעת יימחקו. כל עובד נשאר עם השעות שלו כמעסיק פרטי.</p>
+        </>
+      ),
+      checkboxLabel: 'אני מבין/ה שלא ניתן לשחזר את העסק',
+      confirmText: 'מחיקה סופית',
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await team.ownerDeleteBusiness(b.id);
+      await service.updateSettings({ business: null });
+      toast('העסק נמחק');
+      go('settings');
+    } catch (e) {
+      toast((e as Error).message, 'error');
+    }
+  };
+
   return (
     <>
       {mode === 'business' && b && (
         <Group title="העסק">
-          <Row title="שם העסק" right={<span className="muted">{b.name}</span>} />
+          <Row title="שם העסק" right={<span className="muted">{b.name}</span>} onClick={b.suspended ? undefined : () => setRenaming(true)} />
           <Row
             title="קוד הצטרפות לעובדים"
             right={<span className="muted" dir="ltr">{b.code}</span>}
@@ -151,8 +179,10 @@ function ManagementSettings({ go, mode, hasPersonal, onCreate }: { go: (p: strin
             chevron={false}
           />
           <Row title={<span className="accent-text">הזמנת עובד</span>} onClick={() => void shareInvite(b.name, b.code, toast)} chevron={false} />
+          {!b.suspended && <Row title="מחיקת העסק" danger onClick={remove} chevron={false} />}
         </Group>
       )}
+      {renaming && b && <RenameBusinessDialog id={b.id} initial={b.name} onClose={() => setRenaming(false)} />}
       {(!hasPersonal || (mode === 'admin' && !b)) && (
         <Group title="עוד">
           {!hasPersonal && (
@@ -162,6 +192,42 @@ function ManagementSettings({ go, mode, hasPersonal, onCreate }: { go: (p: strin
         </Group>
       )}
     </>
+  );
+}
+
+function RenameBusinessDialog({ id, initial, onClose }: { id: string; initial: string; onClose: () => void }) {
+  const { service } = useData();
+  const team = useTeam();
+  const { toast } = useDialogs();
+  const [name, setName] = useState(initial);
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    if (!team || !name.trim()) return;
+    setBusy(true);
+    try {
+      await team.renameBusiness(id, name);
+      const cur = service.settings().business;
+      if (cur) await service.updateSettings({ business: { ...cur, name: name.trim() } });
+      toast('שם העסק עודכן');
+      onClose();
+    } catch (e) {
+      toast((e as Error).message, 'error');
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal title="שם העסק" onClose={onClose}>
+      <div className="form">
+        <label>
+          שם העסק
+          <input value={name} onChange={(e) => setName(e.target.value)} />
+        </label>
+      </div>
+      <div className="actions">
+        <button className="btn primary" disabled={busy || !name.trim() || name.trim() === initial} onClick={save}>{busy ? '…' : 'שמירה'}</button>
+        <button className="btn" onClick={onClose}>ביטול</button>
+      </div>
+    </Modal>
   );
 }
 

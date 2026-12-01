@@ -205,6 +205,12 @@ export class TeamService {
     if (error) throw teamError(error);
   }
 
+  /** The manager deletes their own business; employees keep their hours. */
+  async ownerDeleteBusiness(businessId: string) {
+    const { error } = await this.db.rpc('owner_delete_business', { p_business: businessId });
+    if (error) throw teamError(error);
+  }
+
   async renameBusiness(businessId: string, name: string) {
     const { error } = await this.db.from('businesses').update({ name: name.trim() }).eq('id', businessId);
     if (error) throw teamError(error);
