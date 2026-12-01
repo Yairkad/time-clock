@@ -4,7 +4,7 @@ import { Avatar } from '../../components/Avatar';
 import { Modal, useDialogs } from '../../components/Dialogs';
 import { Group, Row } from '../../components/SettingsList';
 import { useData, useSync, useTeam } from '../../data/context';
-import { currentRate, formatDate, formatMoney, hasPayRules } from '../../domain/calc';
+import { currentRate, formatDate, formatRate, hasPayRules } from '../../domain/calc';
 import type { PayRules } from '../../domain/types';
 import { PayRulesGroup } from './EmployerScreen';
 import { AdminSystemGroup } from './AdminSettings';
@@ -91,7 +91,7 @@ export function SettingsHome({ go, mode, hasPersonal }: { go: (path: string) => 
             key={e.id}
             lead={<span className="emp-dot" style={{ background: service.colorOf(e) }} />}
             title={e.name}
-            sub={`${formatMoney(currentRate(e))} לשעה`}
+            sub={`${formatRate(currentRate(e))} לשעה`}
             right={e.id === settings.activeEmployerId ? <span className="badge">פעיל</span> : undefined}
             onClick={() => go(`settings/employer/${e.id}`)}
           />
@@ -334,7 +334,7 @@ function BusinessPayDialog({ onClose }: { onClose: () => void }) {
   return (
     <Modal title="שעות נוספות ושבת" onClose={onClose}>
       <p className="muted small-text">הכללים חלים על כל העובדים בעסק: בחישוב השכר אצלך ובאפליקציה שלהם.</p>
-      <PayRulesGroup value={rules} onChange={setRules} />
+      <PayRulesGroup value={rules} onChange={setRules} bare />
       <div className="actions">
         <button className="btn primary" disabled={busy} onClick={save}>{busy ? '…' : 'שמירה'}</button>
         <button className="btn" onClick={onClose}>ביטול</button>

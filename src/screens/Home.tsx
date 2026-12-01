@@ -10,7 +10,7 @@ import { MyPlans } from './Schedule';
 import { useDialogs } from '../components/Dialogs';
 import { useActiveEmployer, useData, useNow } from '../data/context';
 import {
-  currentMonthPeriod, currentRate, monthForecast, durationMs, formatDate, formatHM, formatHMS, formatMoney, inPeriod, toTimeStr, todayPeriod, totals, wage, weekdayHe,
+  currentMonthPeriod, currentRate, monthForecast, durationMs, formatDate, formatHM, formatHMS, formatMoney, formatRate, inPeriod, toTimeStr, todayPeriod, totals, wage, weekdayHe,
 } from '../domain/calc';
 
 /** Sunday 00:00 of the current week (Israeli week). */
@@ -152,7 +152,7 @@ export function Home({ goEmployers, goStats, goTeam, goJournal }: { goEmployers:
               <div className="ring-total">{formatHM(todayMsLive)}</div>
               <div className="ring-sub">היום מתוך {formatHM(targetMs)}</div>
             </ProgressRing>
-            <div className="clock-rate">תעריף: {formatMoney(currentRate(employer))} לשעה</div>
+            <div className="clock-rate">תעריף: {formatRate(currentRate(employer))} לשעה</div>
             {activeElsewhere && (
               <div className="warn">
                 <TriangleAlert size={16} /> בעבודה כרגע אצל <b>{otherEmployer?.name}</b> מ־{toTimeStr(activeElsewhere.start)}

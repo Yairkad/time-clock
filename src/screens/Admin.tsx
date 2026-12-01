@@ -604,7 +604,7 @@ function CreateUserDialog({ onClose, onDone }: { onClose: () => void; onDone: ()
       <div className="form">
         <label>
           שם משתמש (באנגלית)
-          <input dir="ltr" autoCapitalize="none" value={username} onChange={(e) => setUsername(e.target.value)} />
+          <input dir="auto" autoCapitalize="none" value={username} onChange={(e) => setUsername(e.target.value)} placeholder="בעברית או באנגלית" />
         </label>
         <label>
           שם
@@ -768,7 +768,7 @@ function UserPicker({ label, users, value, onChange, noneLabel }: { label: strin
         {shown.map((u) => (
           <button type="button" role="option" aria-selected={value === u.id} key={u.id} className={value === u.id ? 'on' : ''} onClick={() => onChange(u.id)}>
             <b>{u.display_name || u.username}</b>
-            {u.display_name && <small dir="ltr">{u.username}</small>}
+            {u.display_name && <small dir="auto">{u.username}</small>}
           </button>
         ))}
         {shown.length === 0 && <div className="picker-empty muted">אין משתמשים מתאימים.</div>}

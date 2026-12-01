@@ -3,6 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import { SUPABASE_KEY, SUPABASE_URL } from '../config';
 import { authMessage, toAuthEmail, type SyncAdapter } from './syncAdapter';
 import type { PayRules } from '../domain/types';
+import { prettyUsername } from './username';
 
 export interface Business {
   id: string;
@@ -531,14 +532,14 @@ export class TeamService {
   async listRequests(): Promise<BusinessRequest[]> {
     const { data, error } = await this.db.from('business_requests').select('*').order('created_at', { ascending: false });
     if (error) throw teamError(error);
-    return (data ?? []) as BusinessRequest[];
+    return ((data ?? []) as BusinessRequest[]).map((r) => ({ ...r, username: prettyUsername(r.username) }));
   }
 
   /** Admin overview of all businesses (aggregates only). */
   async adminBusinesses(): Promise<AdminBusiness[]> {
     const { data, error } = await this.db.rpc('admin_businesses');
     if (error) throw teamError(error);
-    return (data ?? []) as AdminBusiness[];
+    return ((data ?? []) as AdminBusiness[]).map((b) => ({ ...b, owner_username: prettyUsername(b.owner_username) }));
   }
 
   async adminCreateBusiness(name: string, ownerId: string | null): Promise<string> {
@@ -580,7 +581,7 @@ export class TeamService {
   async adminBusinessMembers(businessId: string): Promise<AdminMember[]> {
     const { data, error } = await this.db.rpc('admin_business_members', { p_business: businessId });
     if (error) throw teamError(error);
-    return (data ?? []) as AdminMember[];
+    return ((data ?? []) as AdminMember[]).map((m) => ({ ...m, username: prettyUsername(m.username) }));
   }
 
   async adminSetSuspended(businessId: string, suspended: boolean) {
@@ -597,7 +598,7 @@ export class TeamService {
   async adminUsers(): Promise<AdminUser[]> {
     const { data, error } = await this.db.rpc('admin_users');
     if (error) throw teamError(error);
-    return (data ?? []) as AdminUser[];
+    return ((data ?? []) as AdminUser[]).map((u) => ({ ...u, username: prettyUsername(u.username) }));
   }
 
   async adminStats(): Promise<AdminStats | null> {
@@ -609,7 +610,7 @@ export class TeamService {
   async adminAudit(limit = 100): Promise<AuditEntry[]> {
     const { data, error } = await this.db.rpc('admin_audit_log', { p_limit: limit });
     if (error) throw teamError(error);
-    return (data ?? []) as AuditEntry[];
+    return ((data ?? []) as AuditEntry[]).map((a) => ({ ...a, admin_username: prettyUsername(a.admin_username) }));
   }
 
   async adminResetPassword(userId: string, password: string) {

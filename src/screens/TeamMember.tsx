@@ -10,7 +10,7 @@ import { TimeInput } from '../components/TimeInput';
 import { useData, useTeam } from '../data/context';
 import type { Member, TeamShift } from '../data/team';
 import {
-  buildInterval, combine, dateKeyToDisplay, durationMs, formatDate, formatHM, formatMoney, monthPeriod, payBreakdown,
+  buildInterval, combine, dateKeyToDisplay, durationMs, formatDate, formatHM, formatMoney, formatTotal, formatRate, monthPeriod, payBreakdown,
   periodLabel, toDateKey, toTimeStr, weekdayHe,
 } from '../domain/calc';
 import type { Employer, Shift } from '../domain/types';
@@ -144,8 +144,8 @@ export function TeamMember({ userId, onBack }: { userId: string; onBack: () => v
       <div className="admin-tiles">
         <div className="admin-tile"><small>שעות</small><b>{formatHM(totals.ms)}</b><span>{totals.days} ימי עבודה</span></div>
         <div className="admin-tile">
-          <small>שכר</small><b>{formatMoney(totals.wage)}</b>
-          <span>{currentRate ? `${formatMoney(currentRate.rate)} לשעה` : 'לפי תעריף העובד'}{totals.extra > 0.5 ? ` · כולל ${formatMoney(totals.extra)} נוספות/שבת` : ''}</span>
+          <small>שכר</small><b>{formatTotal(totals.wage)}</b>
+          <span>{currentRate ? `${formatRate(currentRate.rate)} לשעה` : 'לפי תעריף העובד'}{totals.extra > 0.5 ? ` · כולל ${formatMoney(totals.extra)} נוספות/שבת` : ''}</span>
         </div>
       </div>
 
@@ -173,7 +173,7 @@ export function TeamMember({ userId, onBack }: { userId: string; onBack: () => v
         <Row title="תפקיד / כינוי" right={<span className="muted">{member?.nickname || 'ללא'}</span>} onClick={() => setDialog('nick')} />
         <Row
           title="תעריף"
-          right={<span className="muted">{currentRate ? `${formatMoney(currentRate.rate)} מ־${dateKeyToDisplay(currentRate.from).slice(0, 8)}` : 'לפי העובד'}</span>}
+          right={<span className="muted">{currentRate ? `${formatRate(currentRate.rate)} מ־${dateKeyToDisplay(currentRate.from).slice(0, 8)}` : 'לפי העובד'}</span>}
           onClick={() => setDialog('rate')}
         />
         {member?.status === 'active' && <Row title="הסרה מהעסק" danger onClick={() => setDialog('remove')} chevron={false} />}
@@ -366,7 +366,7 @@ function RateDialog({ initial, history, onClose, onSave }: {
             <ul>
               {[...history].reverse().map((r, i) => (
                 <li key={r.from}>
-                  {i === history.length - 1 ? 'מההתחלה' : `מ־${dateKeyToDisplay(r.from)}`}: {formatMoney(r.rate)}
+                  {i === history.length - 1 ? 'מההתחלה' : `מ־${dateKeyToDisplay(r.from)}`}: {formatRate(r.rate)}
                 </li>
               ))}
             </ul>

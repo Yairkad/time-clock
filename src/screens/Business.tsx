@@ -8,7 +8,7 @@ import type { CorrectionRequest, Member, ShiftPlan, TeamShift } from '../data/te
 import { planStatus } from './Schedule';
 import { EmployeeUpdates } from '../components/EmployeeUpdates';
 import { useCached } from '../data/useCached';
-import { currentMonthPeriod, toDateKey, durationMs, payBreakdown, periodLabel, formatDate, formatHM, formatHMS, formatMoney, toTimeStr, weekdayHe } from '../domain/calc';
+import { currentMonthPeriod, toDateKey, durationMs, payBreakdown, periodLabel, formatDate, formatHM, formatHMS, formatMoney, formatTotal, toTimeStr, weekdayHe } from '../domain/calc';
 import type { Period } from '../domain/types';
 import { exportPayroll, exportTeam, type PayrollEntry } from '../export/report';
 import { ReviewDialog } from './TeamMember';
@@ -472,7 +472,7 @@ export function BizReports({ go }: { go: (r: string) => void }) {
       <PeriodPicker value={period} onChange={setPeriod} />
       <div className="admin-tiles two">
         <div className="admin-tile"><small>שעות</small><b>{formatHM(totalMs)}</b></div>
-        <div className="admin-tile"><small>עלות</small><b>{formatMoney(totalWage)}</b></div>
+        <div className="admin-tile"><small>עלות</small><b>{formatTotal(totalWage)}</b></div>
       </div>
       {loading && <p className="muted center">טוען…</p>}
       <Group title="לפי עובד">
@@ -487,7 +487,7 @@ export function BizReports({ go }: { go: (r: string) => void }) {
                 {r.pending > 0 && <span className="tag warn">{r.pending} ממתין</span>}
               </>
             }
-            sub={[r.nickname, `${r.days} ימים`, formatMoney(r.wage), r.overtimeMs ? `${formatHM(r.overtimeMs)} נוספות` : ''].filter(Boolean).join(' · ')}
+            sub={[r.nickname, `${r.days} ימים`, formatTotal(r.wage), r.overtimeMs ? `${formatHM(r.overtimeMs)} נוספות` : ''].filter(Boolean).join(' · ')}
             right={<b className="num">{formatHM(r.ms)}</b>}
             onClick={() => go(`team/${r.user_id}`)}
           />

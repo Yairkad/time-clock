@@ -4,6 +4,7 @@ import { useDialogs } from '../components/Dialogs';
 import { SyncPanel } from '../components/SyncPanel';
 import { useData, useSync, useTeam } from '../data/context';
 import { peekInviteCode, takeInviteCode } from '../invite';
+import { suggestUsername } from '../data/username';
 
 type Role = 'self' | 'employee' | 'manager';
 type Step = 'welcome' | 'role' | 'name' | 'account' | 'rate' | 'join' | 'business' | 'sync' | 'login';
@@ -16,7 +17,7 @@ type Step = 'welcome' | 'role' | 'name' | 'account' | 'rate' | 'join' | 'busines
  */
 export function Onboarding() {
   const { service } = useData();
-  const { status } = useSync();
+  const { status, sync } = useSync();
   const team = useTeam();
   const { toast } = useDialogs();
   const [step, setStep] = useState<Step>('welcome');
@@ -25,6 +26,9 @@ export function Onboarding() {
   const [rate, setRate] = useState('');
   const [code, setCode] = useState(peekInviteCode);
   const [bizName, setBizName] = useState('');
+  const [username, setUsername] = useState(() => suggestUsername(service.settings().profileName));
+  const [userEdited, setUserEdited] = useState(false);
+  const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const cloud = status.state !== 'disabled';
@@ -69,12 +73,31 @@ export function Onboarding() {
     setStep('name');
   };
 
+  const onName = (v: string) => {
+    setName(v);
+    if (!userEdited) setUsername(suggestUsername(v));
+  };
+
   const saveName = async () => {
     if (role !== 'self' && !name.trim()) return toast('יש להזין שם — הוא יוצג למעסיק / לעובדים', 'error');
-    await service.updateSettings({ profileName: name.trim() });
-    if (role === 'self') setStep('rate');
-    else if (!cloud) toast('הסנכרון לענן לא מוגדר — לא ניתן להתחבר', 'error');
-    else setStep(signedIn ? (role === 'employee' ? 'join' : 'business') : 'account');
+    if (role === 'self') {
+      await service.updateSettings({ profileName: name.trim() });
+      return setStep('rate');
+    }
+    if (!cloud || !sync) return toast('הסנכרון לענן לא מוגדר — לא ניתן להתחבר', 'error');
+    if (signedIn) {
+      await service.updateSettings({ profileName: name.trim() });
+      return setStep(role === 'employee' ? 'join' : 'business');
+    }
+    if (!username.trim()) return toast('יש לבחור שם משתמש', 'error');
+    if (password.length < 6) return toast('הסיסמה חייבת להכיל לפחות 6 תווים', 'error');
+    await run(async () => {
+      await service.updateSettings({ profileName: name.trim() });
+      if (await sync.signUp(username, password)) throw new Error('נדרש אישור מייל — יש לפנות למנהל המערכת');
+      toast('החשבון נוצר');
+      // The effect on `signedIn` continues to the next step.
+      setStep('account');
+    });
   };
 
   const run = async (fn: () => Promise<void>) => {
@@ -126,8 +149,10 @@ export function Onboarding() {
       await finish();
     });
 
-  const total = role === 'self' ? 2 : 3;
-  const index: Partial<Record<Step, number>> = { name: 0, rate: 1, account: 1, sync: 1, join: 2, business: 2 };
+  // Employee / manager: name + account on one screen, then the code or the business.
+  const withAccount = role !== 'self' && cloud && !signedIn;
+  const total = 2;
+  const index: Partial<Record<Step, number>> = { name: 0, rate: 1, account: 0, sync: 1, join: 1, business: 1 };
   const dots = (
     <div className="ob-dots">
       {Array.from({ length: total }, (_, k) => (
@@ -198,8 +223,23 @@ export function Onboarding() {
           <p className="muted">
             {role === 'self' ? 'השם יופיע בדוחות שתפיק.' : role === 'employee' ? 'השם יוצג למעסיק שלך.' : 'השם יוצג לעובדים שלך.'}
           </p>
-          <input className="ob-input" value={name} onChange={(e) => setName(e.target.value)} placeholder="שם מלא" autoFocus />
-          <button className="btn primary wide" onClick={saveName}>המשך</button>
+          <input className="ob-input" value={name} onChange={(e) => onName(e.target.value)} placeholder="שם מלא" autoFocus />
+          {withAccount && (
+            <>
+              <p className="muted small-text ob-account-note">ועוד שני פרטים להתחברות (כדי שתוכל להיכנס גם ממכשיר אחר):</p>
+              <label className="ob-field">
+                שם משתמש
+                <input className="ob-input" dir="auto" autoCapitalize="none" spellCheck={false} autoComplete="username" value={username} onChange={(e) => { setUsername(e.target.value); setUserEdited(true); }} placeholder="בעברית או באנגלית" />
+                <small className="muted">נוצר מהשם — אפשר לשנות. צריך להיות ייחודי.</small>
+              </label>
+              <label className="ob-field">
+                סיסמה
+                <input className="ob-input" type="password" dir="ltr" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="לפחות 6 תווים" />
+              </label>
+            </>
+          )}
+          <button className="btn primary wide" disabled={busy} onClick={saveName}>{busy ? '…' : withAccount ? 'יצירת חשבון והמשך' : 'המשך'}</button>
+          {withAccount && <button className="link" onClick={() => setStep('login')}>יש לי כבר חשבון — התחברות</button>}
           <button className="link" onClick={() => setStep('role')}>חזרה</button>
         </div>
       )}

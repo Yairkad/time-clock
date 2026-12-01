@@ -3,6 +3,7 @@ import { SUPABASE_KEY, SUPABASE_URL, USERNAME_DOMAIN, cloudConfigured } from '..
 import type { Employer, Settings, Shift, Snapshot } from '../domain/types';
 import type { DataAdapter } from './adapter';
 import { LocalAdapter } from './localAdapter';
+import { prettyUsername, usernameToLocal } from './username';
 
 interface SyncMeta {
   /** The account the local data is linked to. */
@@ -415,20 +416,17 @@ export class SyncAdapter implements DataAdapter {
   }
 }
 
-/** Accepts a username (English letters, digits, . _ -) or a full email address. */
+/** Accepts a username (Hebrew or English letters, digits, space, . _ -) or a full email address. */
 export function toAuthEmail(input: string): string {
   const v = input.trim().toLowerCase();
   if (v.includes('@')) return v;
-  if (!/^[a-z0-9][a-z0-9._-]{1,29}$/.test(v)) {
-    throw new Error('שם משתמש: 2–30 תווים באנגלית, ספרות או . _ -');
-  }
-  return `${v}@${USERNAME_DOMAIN}`;
+  return `${usernameToLocal(v)}@${USERNAME_DOMAIN}`;
 }
 
 function displayName(email: string | undefined): string | null {
   if (!email) return null;
   const suffix = '@' + USERNAME_DOMAIN;
-  return email.endsWith(suffix) ? email.slice(0, -suffix.length) : email;
+  return email.endsWith(suffix) ? prettyUsername(email.slice(0, -suffix.length)) : email;
 }
 
 export function authMessage(msg: string): string {
