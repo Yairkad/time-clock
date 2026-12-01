@@ -80,6 +80,11 @@ export function SuspendedNote() {
 const kind = (s: TeamShift) => (s.pendingPrev?.new ? 'רישום חדש' : s.deleted ? 'מחיקה' : 'שינוי שעות');
 const range = (start?: number, end?: number | null) => (start ? `${toTimeStr(start)} עד ${end ? toTimeStr(end) : 'עכשיו'}` : '');
 
+/** The employee's note on an entry (the reason for a manual change). */
+export function NoteLine({ s }: { s: TeamShift }) {
+  return s.note ? <span className="note-line">“{s.note}”</span> : null;
+}
+
 function Diff({ s }: { s: TeamShift }) {
   const p = s.pendingPrev;
   if (p?.new) return <span className="diff"><b>{range(s.start, s.end)}</b>{s.end ? ` · ${formatHM(s.end - s.start)} שעות` : ''}</span>;
@@ -96,7 +101,7 @@ function Diff({ s }: { s: TeamShift }) {
 export function BizToday({ go }: { go: (r: string) => void }) {
   const { service } = useData();
   const team = useTeam();
-  const { toast } = useDialogs();
+  const { toast, confirm } = useDialogs();
   const b = service.settings().business;
   const { data, loading } = useMonthTeam();
   const pending = usePending();
@@ -114,6 +119,7 @@ export function BizToday({ go }: { go: (r: string) => void }) {
   const monthCost = data.shifts.reduce((a, s) => a + (dur(s) / 3_600_000) * s.rate, 0);
 
   const decide = async (s: TeamShift, ok: boolean) => {
+    if (!ok && !(await confirm({ title: 'דחיית השינוי', message: 'הרישום יחזור למצב הקודם (רישום חדש יימחק).', confirmText: 'דחייה', danger: true }))) return;
     try {
       await (ok ? team!.approve(s.id) : team!.reject(s.id));
       toast(ok ? 'אושר' : 'נדחה והוחזר למצב הקודם');
@@ -161,7 +167,7 @@ export function BizToday({ go }: { go: (r: string) => void }) {
               key={s.id}
               lead={<Avatar name={memberName(byId.get(s.user_id))} size={34} />}
               title={`${memberName(byId.get(s.user_id))} · ${kind(s)}`}
-              sub={<>{weekdayHe(s.start)} {formatDate(s.start)}<br /><Diff s={s} /></>}
+              sub={<>{weekdayHe(s.start)} {formatDate(s.start)}<br /><Diff s={s} /><NoteLine s={s} /></>}
               right={
                 <span className="req-actions">
                   <button className="btn small-btn primary" onClick={() => void decide(s, true)}>אישור</button>
@@ -223,11 +229,20 @@ export function BizApprovals() {
           <Row
             lead={<Avatar name={memberName(byId.get(s.user_id))} size={34} />}
             title={`${memberName(byId.get(s.user_id))} · ${kind(s)}`}
-            sub={<>{weekdayHe(s.start)} {formatDate(s.start)}<br /><Diff s={s} /></>}
+            sub={<>{weekdayHe(s.start)} {formatDate(s.start)}<br /><Diff s={s} /><NoteLine s={s} /></>}
           />
           <div className="actbar">
             <button className="btn primary" disabled={busy} onClick={() => run(() => team!.approve(s.id), 'אושר')}>אישור</button>
-            <button className="btn" disabled={busy} onClick={() => run(() => team!.reject(s.id), 'נדחה והוחזר למצב הקודם')}>דחייה</button>
+            <button
+              className="btn"
+              disabled={busy}
+              onClick={async () => {
+                if (await confirm({ title: 'דחיית השינוי', message: 'הרישום יחזור למצב הקודם (רישום חדש יימחק).', confirmText: 'דחייה', danger: true }))
+                  await run(() => team!.reject(s.id), 'נדחה והוחזר למצב הקודם');
+              }}
+            >
+              דחייה
+            </button>
             {!s.deleted && <button className="btn" disabled={busy} onClick={() => setReview(s)}>תיקון</button>}
           </div>
         </div>
@@ -259,7 +274,7 @@ interface ReportRow {
 
 const isMonth = (p: Period) => p.from.slice(0, 7) === p.to.slice(0, 7) && p.from.endsWith('-01');
 
-export function BizReports() {
+export function BizReports({ go }: { go: (r: string) => void }) {
   const { service } = useData();
   const team = useTeam();
   const { toast } = useDialogs();
@@ -341,6 +356,7 @@ export function BizReports() {
             }
             sub={[r.nickname, `${r.days} ימים`, formatMoney(r.wage)].filter(Boolean).join(' · ')}
             right={<b className="num">{formatHM(r.ms)}</b>}
+            onClick={() => go(`team/${r.user_id}`)}
           />
         ))}
       </Group>

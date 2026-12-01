@@ -20,6 +20,7 @@ import { Sidebar } from './components/Sidebar';
 import { useDesktop } from './useDesktop';
 import { Team } from './screens/Team';
 import { businessSetting } from './data/team';
+import { captureInvite } from './invite';
 
 /** Full route, e.g. "settings/employer/<id>"; the first segment is the tab. */
 const fromHash = (): string => {
@@ -29,12 +30,16 @@ const fromHash = (): string => {
 };
 const MODE_KEY = 'tc-mode';
 
+// An invite link ("#join/<code>") is kept for the join dialog, then opens settings.
+const launchedFromInvite = captureInvite();
+if (launchedFromInvite) history.replaceState(null, '', '#settings');
+
 export function App() {
   const { service } = useData();
   const { toast } = useDialogs();
   const desktop = useDesktop();
   const modes = availableModes(service.settings(), service.employers().length > 0);
-  const [preferred, setPreferred] = useState<string | null>(() => localStorage.getItem(MODE_KEY));
+  const [preferred, setPreferred] = useState<string | null>(() => (launchedFromInvite ? 'personal' : localStorage.getItem(MODE_KEY)));
   const mode = resolveMode(preferred, modes);
   const nav = navItems(mode);
   const [onboarding] = useState(() => service.employers().length === 0 && !service.settings().onboarded);
@@ -200,7 +205,14 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    const onHash = () => setRoute(fromHash());
+    const onHash = () => {
+      if (captureInvite()) {
+        if (modes.includes('personal')) choose('personal');
+        location.hash = 'settings';
+        return;
+      }
+      setRoute(fromHash());
+    };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
@@ -232,7 +244,7 @@ export function App() {
           {tab === 'today' && <BizToday go={go} />}
           {tab === 'approvals' && <BizApprovals />}
           {tab === 'team' && <Team path={route} go={go} />}
-          {tab === 'reports' && <BizReports />}
+          {tab === 'reports' && <BizReports go={go} />}
         </>
       )}
       {mode === 'admin' && (

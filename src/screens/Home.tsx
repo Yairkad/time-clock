@@ -32,8 +32,8 @@ export function Home({ goEmployers, goStats, goTeam, goJournal }: { goEmployers:
       return (
         <div className="empty">
           <h2>{st.business.name}</h2>
-          <p>את העובדים, השעות והאישורים מנהלים בלשונית "צוות".</p>
-          <button className="btn primary" onClick={goTeam}>לצוות</button>
+          <p>את העובדים, השעות והאישורים מנהלים במצב "ניהול עסק".</p>
+          <button className="btn primary" onClick={goTeam}>לניהול העסק</button>
           <p className="muted small-text">רוצה לרשום גם שעות לעצמך? <button className="link" onClick={goEmployers}>הוספת עבודה</button></p>
         </div>
       );
@@ -42,7 +42,7 @@ export function Home({ goEmployers, goStats, goTeam, goJournal }: { goEmployers:
       return (
         <div className="empty">
           <h2>הבקשה לפתיחת העסק נשלחה</h2>
-          <p>לאחר אישור מנהל המערכת תופיע כאן לשונית "צוות" וקוד הצטרפות לעובדים.</p>
+          <p>לאחר אישור מנהל המערכת יופיע מצב "ניהול עסק" עם קוד הצטרפות לעובדים.</p>
           <p className="muted small-text">מצב הבקשה מופיע בהגדרות ← עסקים וצוות.</p>
         </div>
       );

@@ -14,6 +14,7 @@ import {
   periodLabel, toDateKey, toTimeStr, weekdayHe,
 } from '../domain/calc';
 import type { Employer, Shift } from '../domain/types';
+import { NoteLine } from './Business';
 
 const dayMs = (key: string) => {
   const [y, m, d] = key.split('-').map(Number);
@@ -151,7 +152,7 @@ export function TeamMember({ userId, onBack }: { userId: string; onBack: () => v
             <Row
               key={s.id}
               title={<>{weekdayHe(s.start)} {formatDate(s.start)}{flag(s)}</>}
-              sub={`${toTimeStr(s.start)} עד ${s.end ? toTimeStr(s.end) : 'עכשיו'}`}
+              sub={<>{`${toTimeStr(s.start)} עד ${s.end ? toTimeStr(s.end) : 'עכשיו'}`}{s.note && <> · <NoteLine s={s} /></>}</>}
               onClick={() => setReview(s)}
             />
           ))}
@@ -201,6 +202,7 @@ export function TeamMember({ userId, onBack }: { userId: string; onBack: () => v
         <RateDialog
           onClose={() => setDialog(null)}
           initial={currentRate?.rate}
+          history={sortedRates}
           onSave={(from, rate) => run(() => team.setMemberRate(business.id, userId, from, rate), 'התעריף עודכן').then(() => setDialog(null))}
         />
       )}
@@ -257,6 +259,7 @@ export function ReviewDialog({ shift, onClose, onApprove, onReject, onEdit }: {
               <p><b>אחרי: {describe(shift.start, shift.end)}</b></p>
             </>
           )}
+          {shift.note && <p className="note-line">הערת העובד: “{shift.note}”</p>}
           <div className="actions">
             <button className="btn primary" onClick={onApprove}><Check size={18} /> אישור</button>
             <button className="btn danger-outline" onClick={onReject}><Undo2 size={18} /> דחייה</button>
@@ -265,6 +268,7 @@ export function ReviewDialog({ shift, onClose, onApprove, onReject, onEdit }: {
           <p className="muted small-text">או לתקן בעצמך:</p>
         </div>
       )}
+      {shift.approval !== 'pending' && shift.note && <p className="note-line">הערת העובד: “{shift.note}”</p>}
       {!shift.deleted && (
         <>
           <div className="form">
@@ -293,7 +297,9 @@ export function ReviewDialog({ shift, onClose, onApprove, onReject, onEdit }: {
   );
 }
 
-function RateDialog({ initial, onClose, onSave }: { initial?: number; onClose: () => void; onSave: (from: string, rate: number) => void }) {
+function RateDialog({ initial, history, onClose, onSave }: {
+  initial?: number; history: { from: string; rate: number }[]; onClose: () => void; onSave: (from: string, rate: number) => void;
+}) {
   const { toast } = useDialogs();
   const [rate, setRate] = useState(initial ? String(initial) : '');
   const [from, setFrom] = useState(toDateKey(Date.now()));
@@ -309,6 +315,18 @@ function RateDialog({ initial, onClose, onSave }: { initial?: number; onClose: (
           <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
           <span className="muted small-text">רישומים מתאריך זה ואילך יחושבו בתעריף החדש. אצל העובד התעריף יוצג לקריאה בלבד.</span>
         </label>
+        {history.length > 0 && (
+          <div className="rate-history">
+            <div className="field-label">היסטוריית תעריפים</div>
+            <ul>
+              {[...history].reverse().map((r, i) => (
+                <li key={r.from}>
+                  {i === history.length - 1 ? 'מההתחלה' : `מ־${dateKeyToDisplay(r.from)}`}: {formatMoney(r.rate)}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </div>
       <div className="actions">
         <button

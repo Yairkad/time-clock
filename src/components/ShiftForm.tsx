@@ -20,6 +20,8 @@ export function ShiftForm({ employerId, shift, onClose }: Props) {
   const { confirm, toast } = useDialogs();
   const isActive = shift?.end === null;
   const now = Date.now();
+  // Manual changes at a managed business wait for the manager.
+  const managed = !!service.employer(employerId)?.businessId;
 
   const [date, setDate] = useState(toDateKey(shift?.start ?? now));
   const [startTime, setStartTime] = useState(shift ? toTimeStr(shift.start) : '');
@@ -68,7 +70,8 @@ export function ShiftForm({ employerId, shift, onClose }: Props) {
     try {
       if (shift) await service.updateShift(shift.id, { ...interval, note });
       else await service.addShift({ employerId, start: interval.start, end: interval.end!, note });
-      toast(shift ? 'הרישום עודכן' : 'הרישום נוסף');
+      const timesChanged = !shift || interval.start !== shift.start || interval.end !== shift.end;
+      toast(managed && timesChanged && !isActive ? 'נשלח לאישור המנהל' : shift ? 'הרישום עודכן' : 'הרישום נוסף');
       onClose();
     } catch (e) {
       toast((e as Error).message, 'error');
@@ -79,7 +82,7 @@ export function ShiftForm({ employerId, shift, onClose }: Props) {
     if (!shift) return;
     const ok = await confirm({
       title: 'מחיקת רישום',
-      message: `למחוק את הרישום מ־${formatDate(shift.start)} ${toTimeStr(shift.start)}?`,
+      message: `למחוק את הרישום מ־${formatDate(shift.start)} ${toTimeStr(shift.start)}?${managed ? ' המחיקה תישלח לאישור המנהל.' : ''}`,
       confirmText: 'מחיקה',
       danger: true,
     });
@@ -111,9 +114,10 @@ export function ShiftForm({ employerId, shift, onClose }: Props) {
           </label>
         </div>
         <label>
-          הערה
-          <input type="text" value={note} onChange={(e) => setNote(e.target.value)} placeholder="אופציונלי" />
+          {managed ? 'הערה / סיבה למנהל' : 'הערה'}
+          <input type="text" value={note} onChange={(e) => setNote(e.target.value)} placeholder={managed ? 'למשל: שכחתי להפעיל את השעון' : 'אופציונלי'} />
         </label>
+        {managed && !isActive && <p className="managed-note">השינוי יישלח לאישור המנהל, ועד אז יסומן "ממתין לאישור".</p>}
 
         {interval && (
           <div className="preview">

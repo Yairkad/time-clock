@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useDialogs } from '../components/Dialogs';
 import { SyncPanel } from '../components/SyncPanel';
 import { useData, useSync, useTeam } from '../data/context';
+import { peekInviteCode, takeInviteCode } from '../invite';
 
 type Role = 'self' | 'employee' | 'manager';
 type Step = 'welcome' | 'role' | 'name' | 'account' | 'rate' | 'join' | 'business' | 'sync' | 'login';
@@ -22,7 +23,7 @@ export function Onboarding() {
   const [role, setRole] = useState<Role>('self');
   const [name, setName] = useState(service.settings().profileName);
   const [rate, setRate] = useState('');
-  const [code, setCode] = useState('');
+  const [code, setCode] = useState(peekInviteCode);
   const [bizName, setBizName] = useState('');
   const [busy, setBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -106,6 +107,7 @@ export function Onboarding() {
       const e = service.employers().find((x) => x.businessId === b.id) ?? (await service.addEmployer({ name: b.name, rate: r, businessId: b.id }));
       await service.updateSettings({ activeEmployerId: e.id });
       toast(`הצטרפת ל"${b.name}"`);
+      takeInviteCode();
       await finish();
     });
 
@@ -141,7 +143,8 @@ export function Onboarding() {
           <img src="icon.svg" alt="" className="ob-logo" />
           <h1>שעון נוכחות</h1>
           <p className="muted">רישום שעות עבודה פשוט, חישוב שכר ודוחות — לעובדים ולמנהלים.</p>
-          <button className="btn primary wide" onClick={() => setStep('role')}>
+          {code && <p className="managed-note">קיבלת הזמנה להצטרף לעסק (קוד <b dir="ltr">{code}</b>).</p>}
+          <button className="btn primary wide" onClick={() => (code ? pickRole('employee') : setStep('role'))}>
             בואו נתחיל <ArrowLeft size={18} />
           </button>
           {cloud && (

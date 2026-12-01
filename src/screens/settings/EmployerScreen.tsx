@@ -1,4 +1,5 @@
-import { Check, Trash2, TriangleAlert } from 'lucide-react';
+import { Check, LogOut, Trash2, TriangleAlert } from 'lucide-react';
+import { LeaveDialog } from './Businesses';
 import { useState } from 'react';
 import { useDialogs } from '../../components/Dialogs';
 import { Group, Row, SubHeader } from '../../components/SettingsList';
@@ -18,6 +19,7 @@ export function EmployerScreen({ id, onBack }: { id: string; onBack: () => void 
   const [rateFrom, setRateFrom] = useState(today);
   const [contactEmail, setContactEmail] = useState(employer?.contactEmail ?? '');
   const [contactPhone, setContactPhone] = useState(employer?.contactPhone ?? '');
+  const [leaving, setLeaving] = useState(false);
 
   if (id !== 'new' && !employer) {
     return (
@@ -50,7 +52,7 @@ export function EmployerScreen({ id, onBack }: { id: string; onBack: () => void 
   const remove = async () => {
     if (!employer) return;
     if (employer.businessId) {
-      toast('מעסיק מנוהל: יש לעזוב את העסק קודם (הגדרות ← עסקים וצוות)', 'error');
+      toast('מעסיק מנוהל: יש לעזוב את העסק קודם (כפתור "עזיבת העסק" למטה)', 'error');
       return;
     }
     const count = service.shifts(employer.id).length;
@@ -176,9 +178,14 @@ export function EmployerScreen({ id, onBack }: { id: string; onBack: () => void 
               chevron={false}
             />
           )}
-          <Row icon={Trash2} color="#dc2626" title="מחיקת מעסיק" danger onClick={remove} chevron={false} />
+          {employer.businessId ? (
+            <Row icon={LogOut} color="#dc2626" title="עזיבת העסק" danger onClick={() => setLeaving(true)} chevron={false} />
+          ) : (
+            <Row icon={Trash2} color="#dc2626" title="מחיקת מעסיק" danger onClick={remove} chevron={false} />
+          )}
         </Group>
       )}
+      {leaving && employer && <LeaveDialog employer={employer} onClose={() => setLeaving(false)} />}
     </div>
   );
 }
