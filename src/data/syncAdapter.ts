@@ -147,6 +147,11 @@ export class SyncAdapter implements DataAdapter {
         void this.client.rpc('update_my_display_name', { p_name: settings.profileName }).then(() => {}, () => {});
       }
     }
+    // Bank details follow the account; shared with my businesses only when I chose to.
+    if (this.client && this.session && (JSON.stringify(prev.bank ?? null) !== JSON.stringify(settings.bank ?? null) || !!prev.shareBank !== !!settings.shareBank)) {
+      void this.client.auth.updateUser({ data: { bank: settings.bank ?? null, share_bank: !!settings.shareBank } }).catch((e) => console.warn('bank sync failed', e));
+      void this.client.rpc('update_my_bank', { p_bank: settings.shareBank && settings.bank ? settings.bank : null }).then(() => {}, () => {});
+    }
   }
 
   /** Signed-in user id (null when signed out). */
@@ -166,11 +171,13 @@ export class SyncAdapter implements DataAdapter {
 
   /** Copies the profile stored on the account into local settings (account wins on sign-in). */
   private async pullProfile(session: Session) {
-    const meta = (session.user.user_metadata ?? {}) as { display_name?: string; daily_target_hours?: number };
+    const meta = (session.user.user_metadata ?? {}) as { display_name?: string; daily_target_hours?: number; bank?: Settings['bank']; share_bank?: boolean };
     const s = this.local.getSnapshot().settings;
     const patch: Partial<Settings> = {};
     if (meta.display_name && meta.display_name !== s.profileName) patch.profileName = meta.display_name;
     if (meta.daily_target_hours && meta.daily_target_hours !== s.dailyTargetHours) patch.dailyTargetHours = meta.daily_target_hours;
+    if (meta.bank && JSON.stringify(meta.bank) !== JSON.stringify(s.bank ?? null)) patch.bank = meta.bank;
+    if (meta.share_bank !== undefined && meta.share_bank !== !!s.shareBank) patch.shareBank = meta.share_bank;
     if (Object.keys(patch).length) await this.local.putSettings({ ...s, ...patch, updatedAt: Date.now() });
     else if (!meta.display_name && s.profileName && this.client) {
       // First sign-in with a local name: store it on the account.

@@ -2,7 +2,7 @@ import type { RealtimeChannel } from '@supabase/supabase-js';
 import { createClient } from '@supabase/supabase-js';
 import { SUPABASE_KEY, SUPABASE_URL } from '../config';
 import { authMessage, toAuthEmail, type SyncAdapter } from './syncAdapter';
-import type { PayRules } from '../domain/types';
+import type { BankDetails, PayRules } from '../domain/types';
 import { prettyUsername } from './username';
 
 export interface Business {
@@ -55,6 +55,10 @@ export interface Member {
   nickname: string;
   status: 'active' | 'left';
   joined_at: string;
+  /** The employee's own overtime / Shabbat rules (null = like the business). */
+  pay_rules?: PayRules | null;
+  /** Bank details the employee shared. */
+  bank?: BankDetails | null;
 }
 
 export interface TeamShift {
@@ -257,7 +261,7 @@ export class TeamService {
   /** Members and their (non-deleted) shifts at the business from `sinceMs`, plus any open shift. */
   async teamData(businessId: string, sinceMs: number): Promise<{ members: Member[]; shifts: TeamShift[] }> {
     const [m, s] = await Promise.all([
-      this.db.from('business_members').select('user_id,display_name,nickname,status,joined_at').eq('business_id', businessId),
+      this.db.from('business_members').select('*').eq('business_id', businessId),
       this.db
         .from('shifts')
         .select('*')
@@ -371,6 +375,17 @@ export class TeamService {
 
   async removeMember(businessId: string, userId: string, keepHistory: boolean) {
     const { error } = await this.db.rpc('remove_member', { p_business: businessId, p_user: userId, p_keep_history: keepHistory });
+    if (error) throw teamError(error);
+  }
+
+  async setMemberPayRules(businessId: string, userId: string, rules: PayRules | null) {
+    const { error } = await this.db.rpc('set_member_pay_rules', { p_business: businessId, p_user: userId, p_rules: rules });
+    if (error) throw teamError(error);
+  }
+
+  /** Shares my bank details with every business I joined (null stops sharing). */
+  async updateMyBank(bank: BankDetails | null) {
+    const { error } = await this.db.rpc('update_my_bank', { p_bank: bank });
     if (error) throw teamError(error);
   }
 

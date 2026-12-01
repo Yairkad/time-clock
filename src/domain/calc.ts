@@ -1,4 +1,4 @@
-import type { Employer, PayRules, Period, RateEntry, Shift } from './types';
+import type { BankDetails, Employer, PayRules, Period, RateEntry, Shift } from './types';
 
 const MS_MIN = 60_000;
 const MS_HOUR = 3_600_000;
@@ -367,4 +367,12 @@ export function monthForecast(wageSoFar: number, now = Date.now()): number {
   const elapsed = workdaysBetween(first, today);
   if (!elapsed || !wageSoFar) return wageSoFar;
   return (wageSoFar / elapsed) * workdaysBetween(first, last);
+}
+
+/** "בנק 12 · סניף 600 · חשבון 123456 · ע״ש דנה כהן" (empty when nothing is filled). */
+export function bankLine(b?: BankDetails | null): string {
+  if (!b) return '';
+  return [b.bank && `בנק ${b.bank}`, b.branch && `סניף ${b.branch}`, b.account && `חשבון ${b.account}`, b.holder && `ע״ש ${b.holder}`]
+    .filter(Boolean)
+    .join(' · ');
 }

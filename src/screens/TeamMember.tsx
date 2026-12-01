@@ -10,11 +10,12 @@ import { TimeInput } from '../components/TimeInput';
 import { useData, useTeam } from '../data/context';
 import type { Member, TeamShift } from '../data/team';
 import {
-  buildInterval, combine, dateKeyToDisplay, durationMs, formatDate, formatHM, formatMoney, formatTotal, formatRate, monthPeriod, payBreakdown,
+  bankLine, buildInterval, combine, hasPayRules, dateKeyToDisplay, durationMs, formatDate, formatHM, formatMoney, formatTotal, formatRate, monthPeriod, payBreakdown,
   periodLabel, toDateKey, toTimeStr, weekdayHe,
 } from '../domain/calc';
-import type { Employer, Shift } from '../domain/types';
+import type { Employer, PayRules, Shift } from '../domain/types';
 import { NoteLine } from './Business';
+import { PayRulesGroup, SwitchRow } from './settings/EmployerScreen';
 
 const dayMs = (key: string) => {
   const [y, m, d] = key.split('-').map(Number);
@@ -29,7 +30,7 @@ export function TeamMember({ userId, onBack }: { userId: string; onBack: () => v
   const business = service.settings().business!;
   const [period, setPeriod] = usePeriod();
   const [review, setReview] = useState<TeamShift | null>(null);
-  const [dialog, setDialog] = useState<'rate' | 'nick' | 'export' | 'add' | 'remove' | null>(null);
+  const [dialog, setDialog] = useState<'rate' | 'nick' | 'export' | 'add' | 'remove' | 'pay' | null>(null);
 
   const { data, loading, reload } = useCached(
     `biz:${business.id}:member:${userId}:${period.from}:${period.to}`,
@@ -58,7 +59,8 @@ export function TeamMember({ userId, onBack }: { userId: string; onBack: () => v
   const visible = shifts.filter((s) => !s.deleted);
   const pending = shifts.filter((s) => s.approval === 'pending');
   const closed = visible.filter((s) => s.end !== null);
-  const rules = business.payRules;
+  // The employee's own rules, else the business default.
+  const rules = member?.pay_rules ?? business.payRules;
   const totals = useMemo(() => {
     const days = new Set<string>();
     let ms = 0;
@@ -172,6 +174,19 @@ export function TeamMember({ userId, onBack }: { userId: string; onBack: () => v
         )}
         <Row title="תפקיד / כינוי" right={<span className="muted">{member?.nickname || 'ללא'}</span>} onClick={() => setDialog('nick')} />
         <Row
+          title="שעות נוספות ושבת"
+          right={<span className="muted">{member?.pay_rules ? `אישי: ${payRulesLabel(member.pay_rules)}` : `כמו העסק (${payRulesLabel(business.payRules)})`}</span>}
+          onClick={() => setDialog('pay')}
+        />
+        {bankLine(member?.bank) && (
+          <Row
+            title="פרטי חשבון"
+            sub={bankLine(member?.bank)}
+            onClick={() => void navigator.clipboard?.writeText(bankLine(member?.bank)).then(() => toast('הועתק'))}
+            chevron={false}
+          />
+        )}
+        <Row
           title="תעריף"
           right={<span className="muted">{currentRate ? `${formatRate(currentRate.rate)} מ־${dateKeyToDisplay(currentRate.from).slice(0, 8)}` : 'לפי העובד'}</span>}
           onClick={() => setDialog('rate')}
@@ -238,8 +253,17 @@ export function TeamMember({ userId, onBack }: { userId: string; onBack: () => v
           onSave={(n) => run(() => team.setNickname(business.id, userId, n), 'נשמר').then(() => setDialog(null))}
         />
       )}
+      {dialog === 'pay' && (
+        <MemberPayDialog
+          name={name}
+          initial={member?.pay_rules ?? null}
+          businessRules={business.payRules ?? null}
+          onClose={() => setDialog(null)}
+          onSave={(r) => run(() => team.setMemberPayRules(business.id, userId, r), 'נשמר').then(() => setDialog(null))}
+        />
+      )}
       {dialog === 'export' && (
-        <ExportDialog employer={exportEmployer} employeeName={name} period={period} shifts={exportShifts} onClose={() => setDialog(null)} />
+        <ExportDialog employer={exportEmployer} employeeName={name} bank={member?.bank} period={period} shifts={exportShifts} onClose={() => setDialog(null)} />
       )}
     </div>
   );
@@ -469,6 +493,33 @@ function RemoveDialog({ name, onClose, onRemove }: { name: string; onClose: () =
       </label>
       <div className="actions">
         <button className="btn danger" onClick={() => onRemove(keep)}>הסרה</button>
+        <button className="btn" onClick={onClose}>ביטול</button>
+      </div>
+    </Modal>
+  );
+}
+
+export const payRulesLabel = (r?: PayRules | null) =>
+  hasPayRules(r) ? [r?.overtime && 'נוספות', r?.shabbat && 'שבת'].filter(Boolean).join(' + ') : 'ללא';
+
+function MemberPayDialog({ name, initial, businessRules, onClose, onSave }: {
+  name: string; initial: PayRules | null; businessRules: PayRules | null; onClose: () => void; onSave: (r: PayRules | null) => void;
+}) {
+  const [custom, setCustom] = useState(!!initial);
+  const [rules, setRules] = useState<PayRules>(initial ?? businessRules ?? {});
+  return (
+    <Modal title={`שעות נוספות ושבת · ${name}`} onClose={onClose}>
+      <div className="form">
+        <SwitchRow
+          title="הגדרה אישית לעובד"
+          sub={custom ? 'הכללים כאן חלים רק עליו' : `כרגע כמו העסק: ${payRulesLabel(businessRules)}`}
+          checked={custom}
+          onChange={setCustom}
+        />
+      </div>
+      {custom && <PayRulesGroup value={rules} onChange={setRules} bare />}
+      <div className="actions">
+        <button className="btn primary" onClick={() => onSave(custom ? rules : null)}>שמירה</button>
         <button className="btn" onClick={onClose}>ביטול</button>
       </div>
     </Modal>

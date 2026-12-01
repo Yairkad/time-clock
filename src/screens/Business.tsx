@@ -137,8 +137,11 @@ export function BizToday({ go }: { go: (r: string) => void }) {
   const dur = (s: TeamShift, from = 0) => Math.max(0, (s.end ?? now) - Math.max(s.start, from) - (s.start >= from ? brk(s) : 0));
   const todayMs = data.shifts.filter((s) => (s.end ?? now) > t0).reduce((a, s) => a + dur(s, t0), 0);
   const monthMs = data.shifts.reduce((a, s) => a + dur(s), 0);
+  const rulesOf = (uid: string) => byId.get(uid)?.pay_rules ?? b.payRules;
+  const closedByUser = new Map<string, TeamShift[]>();
+  for (const s of data.shifts) if (s.end !== null) closedByUser.set(s.user_id, [...(closedByUser.get(s.user_id) ?? []), s]);
   const monthCost =
-    payBreakdown(data.shifts.filter((s) => s.end !== null), b.payRules).total +
+    [...closedByUser].reduce((a, [uid, list]) => a + payBreakdown(list, rulesOf(uid)).total, 0) +
     working.reduce((a, s) => a + (dur(s) / 3_600_000) * s.rate, 0);
   const waiting = pending.data.length + requests.data.length;
 
@@ -350,6 +353,7 @@ interface ReportRow {
   pending: number;
   overtimeMs?: number;
   extra?: number;
+  bank?: Member['bank'];
 }
 
 const isMonth = (p: Period) => p.from.slice(0, 7) === p.to.slice(0, 7) && p.from.endsWith('-01');
@@ -378,9 +382,10 @@ export function BizReports({ go }: { go: (r: string) => void }) {
   const rules = b?.payRules;
   const rows = useMemo<ReportRow[]>(() => {
     const out = new Map<string, ReportRow & { daySet: Set<string>; items: TeamShift[] }>();
-    const blank = (user_id: string, name: string, nickname: string) =>
-      ({ user_id, name, nickname, ms: 0, wage: 0, days: 0, pending: 0, daySet: new Set<string>(), items: [] as TeamShift[] });
-    for (const m of month.members) out.set(m.user_id, blank(m.user_id, memberName(m), m.nickname));
+    const blank = (user_id: string, name: string, nickname: string, bank?: Member['bank']) =>
+      ({ user_id, name, nickname, bank, ms: 0, wage: 0, days: 0, pending: 0, daySet: new Set<string>(), items: [] as TeamShift[] });
+    const memberRules = new Map(month.members.map((m) => [m.user_id, m.pay_rules]));
+    for (const m of month.members) out.set(m.user_id, blank(m.user_id, memberName(m), m.nickname, m.bank));
     for (const s of data.shifts) {
       if (s.end === null) continue;
       const r = out.get(s.user_id) ?? blank(s.user_id, 'עובד', '');
@@ -392,7 +397,7 @@ export function BizReports({ go }: { go: (r: string) => void }) {
     }
     return [...out.values()]
       .map(({ daySet, items, ...r }) => {
-        const pay = payBreakdown(items, rules);
+        const pay = payBreakdown(items, memberRules.get(r.user_id) ?? rules);
         return { ...r, days: daySet.size, wage: pay.total, extra: pay.extra, overtimeMs: pay.overtimeMs };
       })
       .filter((r) => r.ms > 0 || r.pending > 0)
