@@ -6,7 +6,7 @@ import type { Member, TeamShift } from '../data/team';
 import { formatHM, formatHMS, toTimeStr } from '../domain/calc';
 import { memberName, SuspendedNote, useMonthTeam } from './Business';
 import { TeamMember } from './TeamMember';
-import { APK_URL, inviteLink } from '../invite';
+import { inviteLink } from '../invite';
 
 /** Business manager: employees list; "team/<id>" opens one employee. */
 export function Team({ path, go }: { path: string; go: (p: string) => void }) {
@@ -16,7 +16,7 @@ export function Team({ path, go }: { path: string; go: (p: string) => void }) {
 }
 
 export async function shareInvite(name: string, code: string, toast: (m: string) => void) {
-  const text = `הזמנה להצטרף ל"${name}" באפליקציית שעון נוכחות.\nהצטרפות בלחיצה: ${inviteLink(code)}\nקוד הצטרפות: ${code}\nאפליקציה לאנדרואיד: ${APK_URL}\n(באפליקציה: הגדרות ← עסקים וצוות ← הצטרפות לעסק בקוד)`;
+  const text = `הזמנה להצטרף ל"${name}" באפליקציית שעון נוכחות.\nהתקנה והצטרפות: ${inviteLink(code)}\nקוד הצטרפות: ${code}\n(כבר מותקן? הגדרות ← עסקים וצוות ← הצטרפות לעסק בקוד)`;
   try {
     if (navigator.share) await navigator.share({ text });
     else {

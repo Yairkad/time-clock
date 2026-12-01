@@ -15,6 +15,7 @@ import { Onboarding } from './screens/Onboarding';
 import { AdminAudit, AdminBusinesses, AdminDashboard, AdminUsers } from './screens/Admin';
 import { BizApprovals, BizReports, BizToday } from './screens/Business';
 import { BizSchedule } from './screens/Schedule';
+import { isStandalone, Landing, landingSeen } from './screens/Landing';
 import { RoleSwitch } from './components/RoleSwitch';
 import { ALL_ROUTES, availableModes, modeOfRoute, navItems, resolveMode, type Mode } from './nav';
 import { Sidebar } from './components/Sidebar';
@@ -33,6 +34,8 @@ const MODE_KEY = 'tc-mode';
 
 // An invite link ("#join/<code>") is kept for the join dialog, then opens settings.
 const launchedFromInvite = captureInvite();
+const onboardingAtLaunch = (service: { employers: () => unknown[]; settings: () => { onboarded: boolean } }) =>
+  service.employers().length === 0 && !service.settings().onboarded;
 if (launchedFromInvite) history.replaceState(null, '', '#settings');
 
 export function App() {
@@ -44,6 +47,7 @@ export function App() {
   const mode = resolveMode(preferred, modes);
   const nav = navItems(mode);
   const [onboarding] = useState(() => service.employers().length === 0 && !service.settings().onboarded);
+  const [showLanding, setShowLanding] = useState(() => onboardingAtLaunch(service) && !isNative() && !isStandalone() && !landingSeen());
   const [route, setRoute] = useState<string>(fromHash);
   const tab = route.split(/[/?]/)[0];
   const employers = service.employers();
@@ -255,6 +259,9 @@ export function App() {
       </div>
     );
   }
+
+  // First visit in a browser: landing page with an install button.
+  if (showLanding) return <Landing onContinue={() => setShowLanding(false)} />;
 
   // First run: no employers and onboarding not done. Stays on until onboarding finishes,
   // even after the first employer is created mid-flow.
