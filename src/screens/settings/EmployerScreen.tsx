@@ -1,10 +1,12 @@
-import { Check, Trash2, TriangleAlert } from 'lucide-react';
+import { Check, LogOut, Trash2, TriangleAlert } from 'lucide-react';
+import { LeaveDialog } from './Businesses';
 import { useState } from 'react';
 import { useDialogs } from '../../components/Dialogs';
 import { Group, Row, SubHeader } from '../../components/SettingsList';
 import { useData } from '../../data/context';
 import { EMPLOYER_COLORS } from '../../data/service';
-import { currentRate, dateKeyToDisplay, formatMoney, sortRates, toDateKey } from '../../domain/calc';
+import { currentRate, dateKeyToDisplay, DEFAULT_PAY_RULES, formatMoney, hasPayRules, sortRates, toDateKey } from '../../domain/calc';
+import type { PayRules } from '../../domain/types';
 
 /** Create (id = 'new') or edit an employer. */
 export function EmployerScreen({ id, onBack }: { id: string; onBack: () => void }) {
@@ -18,6 +20,8 @@ export function EmployerScreen({ id, onBack }: { id: string; onBack: () => void 
   const [rateFrom, setRateFrom] = useState(today);
   const [contactEmail, setContactEmail] = useState(employer?.contactEmail ?? '');
   const [contactPhone, setContactPhone] = useState(employer?.contactPhone ?? '');
+  const [leaving, setLeaving] = useState(false);
+  const [rules, setRules] = useState<PayRules>(employer?.payRules ?? {});
 
   if (id !== 'new' && !employer) {
     return (
@@ -39,9 +43,10 @@ export function EmployerScreen({ id, onBack }: { id: string; onBack: () => void 
     if (contactEmail.trim() && !/^\S+@\S+\.\S+$/.test(contactEmail.trim())) return toast('כתובת מייל לא תקינה', 'error');
     if (employer) {
       const effRate = employer.ratesLocked ? currentRate(employer) : r;
-      await service.updateEmployer(employer.id, { name, rate: effRate, rateFrom: rateFrom || today, color, contactEmail, contactPhone });
+      await service.updateEmployer(employer.id, { name, rate: effRate, rateFrom: rateFrom || today, color, contactEmail, contactPhone, payRules: hasPayRules(rules) ? rules : null });
     } else {
-      await service.addEmployer({ name, rate: r, color, contactEmail, contactPhone });
+      const e = await service.addEmployer({ name, rate: r, color, contactEmail, contactPhone });
+      if (hasPayRules(rules)) await service.updateEmployer(e.id, { name, rate: r, rateFrom: today, color, contactEmail, contactPhone, payRules: rules });
     }
     toast('נשמר');
     onBack();
@@ -50,7 +55,7 @@ export function EmployerScreen({ id, onBack }: { id: string; onBack: () => void 
   const remove = async () => {
     if (!employer) return;
     if (employer.businessId) {
-      toast('מעסיק מנוהל: יש לעזוב את העסק קודם (הגדרות ← עסקים וצוות)', 'error');
+      toast('מעסיק מנוהל: יש לעזוב את העסק קודם (כפתור "עזיבת העסק" למטה)', 'error');
       return;
     }
     const count = service.shifts(employer.id).length;
@@ -151,6 +156,8 @@ export function EmployerScreen({ id, onBack }: { id: string; onBack: () => void 
         </div>
       </Group>
 
+      <PayRulesGroup value={employer?.businessId ? employer.payRules ?? {} : rules} onChange={setRules} readOnly={!!employer?.businessId} />
+
       <Group title="שליחת דוחות">
         <div className="sgroup-pad form">
           <label>
@@ -176,9 +183,48 @@ export function EmployerScreen({ id, onBack }: { id: string; onBack: () => void 
               chevron={false}
             />
           )}
-          <Row icon={Trash2} color="#dc2626" title="מחיקת מעסיק" danger onClick={remove} chevron={false} />
+          {employer.businessId ? (
+            <Row icon={LogOut} color="#dc2626" title="עזיבת העסק" danger onClick={() => setLeaving(true)} chevron={false} />
+          ) : (
+            <Row icon={Trash2} color="#dc2626" title="מחיקת מעסיק" danger onClick={remove} chevron={false} />
+          )}
         </Group>
       )}
+      {leaving && employer && <LeaveDialog employer={employer} onClose={() => setLeaving(false)} />}
     </div>
+  );
+}
+
+/** Overtime and Shabbat pay (Israeli defaults). Shared with the business manager's settings. */
+export function PayRulesGroup({ value, onChange, readOnly }: { value: PayRules; onChange: (r: PayRules) => void; readOnly?: boolean }) {
+  const r = { ...DEFAULT_PAY_RULES, ...value };
+  const set = (patch: Partial<PayRules>) => onChange({ ...value, ...patch });
+  const num = (v: string) => (v === '' ? undefined : Number(v));
+  return (
+    <Group title="שעות נוספות ושבת">
+      <div className="sgroup-pad form">
+        {readOnly && <span className="muted small-text">נקבע ע״י המנהל.</span>}
+        <label className="check">
+          <input type="checkbox" disabled={readOnly} checked={!!value.overtime} onChange={(e) => set({ overtime: e.target.checked })} />
+          שעות נוספות (125% / 150%)
+        </label>
+        {value.overtime && (
+          <div className="row2">
+            <label>
+              שעות רגילות ביום
+              <input type="number" inputMode="decimal" step="0.1" min="1" disabled={readOnly} value={value.dayHours ?? ''} placeholder={String(r.dayHours)} onChange={(e) => set({ dayHours: num(e.target.value) })} />
+            </label>
+            <label>
+              שעות ב־125%
+              <input type="number" inputMode="decimal" step="0.5" min="0" disabled={readOnly} value={value.ot1Hours ?? ''} placeholder={String(r.ot1Hours)} onChange={(e) => set({ ot1Hours: num(e.target.value) })} />
+            </label>
+          </div>
+        )}
+        <label className="check">
+          <input type="checkbox" disabled={readOnly} checked={!!value.shabbat} onChange={(e) => set({ shabbat: e.target.checked })} />
+          תוספת שבת (150% על שעות ביום שבת)
+        </label>
+      </div>
+    </Group>
   );
 }

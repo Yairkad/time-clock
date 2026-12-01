@@ -112,7 +112,11 @@ jobs:
           files: time-clock.apk
           generate_release_notes: true
 
-      # The web app (PWA) ships together with an approved release.
+      # The web app (PWA) ships together with an approved release; the landing page downloads the APK from the site.
+      - name: Add APK to the site
+        if: env.RELEASE_VERSION != '' && env.ANDROID_KEYSTORE_PATH != ''
+        run: cp time-clock.apk dist/time-clock.apk
+
       - name: Upload web build
         if: env.RELEASE_VERSION != '' && env.ANDROID_KEYSTORE_PATH != ''
         uses: actions/upload-pages-artifact@v3

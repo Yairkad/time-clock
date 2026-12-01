@@ -20,11 +20,15 @@ export function ShiftForm({ employerId, shift, onClose }: Props) {
   const { confirm, toast } = useDialogs();
   const isActive = shift?.end === null;
   const now = Date.now();
+  // Manual changes at a managed business wait for the manager.
+  const managed = !!service.employer(employerId)?.businessId;
 
   const [date, setDate] = useState(toDateKey(shift?.start ?? now));
   const [startTime, setStartTime] = useState(shift ? toTimeStr(shift.start) : '');
   const [endTime, setEndTime] = useState(shift?.end ? toTimeStr(shift.end) : '');
   const [note, setNote] = useState(shift?.note ?? '');
+  const [breakMin, setBreakMin] = useState(shift?.breakMin ? String(shift.breakMin) : '');
+  const brk = Math.max(0, Math.round(Number(breakMin) || 0));
 
   const onDate = (d: string) => {
     setDate(d);
@@ -45,11 +49,11 @@ export function ShiftForm({ employerId, shift, onClose }: Props) {
   }, [date, startTime, endTime, isActive, shift]);
 
   const crossesMidnight = interval?.end != null && toDateKey(interval.end - 1) !== toDateKey(interval.start);
-  const duration = interval ? (interval.end ?? now) - interval.start : 0;
+  const duration = interval ? Math.max(0, (interval.end ?? now) - interval.start - brk * 60_000) : 0;
   // Rate comes from the employer's settings by date; midnight-split parts use their own day's rate.
   const previewWage = interval
     ? (interval.end === null ? [{ start: interval.start, end: now }] : splitAtMidnight(interval.start, interval.end)).reduce(
-        (sum, p) => sum + msToHours(p.end - p.start) * service.suggestedRate(employerId, toDateKey(p.start)),
+        (sum, p, i) => sum + msToHours(Math.max(0, p.end - p.start - (i === 0 ? brk * 60_000 : 0))) * service.suggestedRate(employerId, toDateKey(p.start)),
         0,
       )
     : 0;
@@ -57,6 +61,7 @@ export function ShiftForm({ employerId, shift, onClose }: Props) {
 
   const save = async () => {
     if (!interval) return toast('יש למלא תאריך ושעות', 'error');
+    if (interval.end !== null && brk * 60_000 >= interval.end - interval.start) return toast('ההפסקה ארוכה מהרישום', 'error');
     if (overlaps.length) {
       const ok = await confirm({
         title: 'חפיפה בין רישומים',
@@ -66,9 +71,10 @@ export function ShiftForm({ employerId, shift, onClose }: Props) {
       if (!ok) return;
     }
     try {
-      if (shift) await service.updateShift(shift.id, { ...interval, note });
-      else await service.addShift({ employerId, start: interval.start, end: interval.end!, note });
-      toast(shift ? 'הרישום עודכן' : 'הרישום נוסף');
+      if (shift) await service.updateShift(shift.id, { ...interval, note, breakMin: brk });
+      else await service.addShift({ employerId, start: interval.start, end: interval.end!, note, breakMin: brk });
+      const timesChanged = !shift || interval.start !== shift.start || interval.end !== shift.end || brk !== (shift.breakMin ?? 0);
+      toast(managed && timesChanged && !isActive ? 'נשלח לאישור המנהל' : shift ? 'הרישום עודכן' : 'הרישום נוסף');
       onClose();
     } catch (e) {
       toast((e as Error).message, 'error');
@@ -79,7 +85,7 @@ export function ShiftForm({ employerId, shift, onClose }: Props) {
     if (!shift) return;
     const ok = await confirm({
       title: 'מחיקת רישום',
-      message: `למחוק את הרישום מ־${formatDate(shift.start)} ${toTimeStr(shift.start)}?`,
+      message: `למחוק את הרישום מ־${formatDate(shift.start)} ${toTimeStr(shift.start)}?${managed ? ' המחיקה תישלח לאישור המנהל.' : ''}`,
       confirmText: 'מחיקה',
       danger: true,
     });
@@ -111,9 +117,14 @@ export function ShiftForm({ employerId, shift, onClose }: Props) {
           </label>
         </div>
         <label>
-          הערה
-          <input type="text" value={note} onChange={(e) => setNote(e.target.value)} placeholder="אופציונלי" />
+          הפסקה (דקות, לא בתשלום)
+          <input type="number" inputMode="numeric" min="0" step="5" value={breakMin} onChange={(e) => setBreakMin(e.target.value)} placeholder="0" />
         </label>
+        <label>
+          {managed ? 'הערה / סיבה למנהל' : 'הערה'}
+          <input type="text" value={note} onChange={(e) => setNote(e.target.value)} placeholder={managed ? 'למשל: שכחתי להפעיל את השעון' : 'אופציונלי'} />
+        </label>
+        {managed && !isActive && <p className="managed-note">השינוי יישלח לאישור המנהל, ועד אז יסומן "ממתין לאישור".</p>}
 
         {interval && (
           <div className="preview">

@@ -32,6 +32,8 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+        // The APK download on the landing page must reach the server, not the app shell.
+        navigateFallbackDenylist: [/\.apk$/],
       },
     }),
   ],

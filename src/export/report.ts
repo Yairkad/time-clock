@@ -78,11 +78,13 @@ function sheetRows(input: ReportInput): Cell[][] {
 }
 
 function summaryRows(input: ReportInput): (string | number)[][] {
-  const t = totals(input.shifts);
+  const t = totals(input.shifts, input.employer.payRules);
   return [
     ['ימי עבודה', t.days],
     ['סך שעות', formatHM(t.ms)],
     ['סך שעות עשרוניות', Number(formatDecimalHours(t.ms))],
+    ...(t.overtimeMs ? [['מתוכן שעות נוספות', formatHM(t.overtimeMs)]] : []),
+    ...(input.includeWage && t.extra ? [['תוספת שעות נוספות / שבת', Math.round(t.extra * 100) / 100]] : []),
     ...(input.includeWage ? [['סך לתשלום', Math.round(t.wage * 100) / 100]] : []),
   ];
 }
@@ -188,7 +190,7 @@ function buildDocPages(doc: PdfDoc): HTMLElement[] {
 }
 
 function buildPages(input: ReportInput): HTMLElement[] {
-  const t = totals(input.shifts);
+  const t = totals(input.shifts, input.employer.payRules);
   return buildDocPages({
     title: 'דוח שעות עבודה',
     meta: [['מעסיק', input.employer.name], ['עובד', input.employeeName], ['תקופה', periodLabel(input.period)]],
@@ -197,6 +199,8 @@ function buildPages(input: ReportInput): HTMLElement[] {
       { label: 'ימי עבודה', value: String(t.days) },
       { label: 'סך שעות', value: formatHM(t.ms) },
       { label: 'סך שעות עשרוניות', value: formatDecimalHours(t.ms) },
+      ...(t.overtimeMs ? [{ label: 'מתוכן שעות נוספות', value: formatHM(t.overtimeMs) }] : []),
+      ...(input.includeWage && t.extra ? [{ label: 'תוספת שעות נוספות / שבת', value: formatMoney(t.extra) }] : []),
       ...(input.includeWage ? [{ label: 'סך לתשלום', value: formatMoney(t.wage), total: true }] : []),
     ],
   });
@@ -230,6 +234,9 @@ export interface TeamReportRow {
   ms: number;
   wage: number;
   pending: number;
+  /** With pay rules: overtime hours and the overtime / Shabbat part of the wage. */
+  overtimeMs?: number;
+  extra?: number;
 }
 
 export interface TeamReportInput {
@@ -241,13 +248,20 @@ export interface TeamReportInput {
 
 function teamTable(input: TeamReportInput): Table {
   const w = input.includeWage;
+  const ot = input.rows.some((r) => r.overtimeMs || r.extra);
   return {
     cols: [
       { title: 'עובד' }, { title: 'תפקיד' }, { title: 'ימי עבודה' }, { title: 'סה"כ שעות', kind: 'strong' },
-      { title: 'שעות עשרוניות', kind: 'decimal' }, ...(w ? [{ title: 'שכר', kind: 'money' } as Col] : []), { title: 'ממתינים לאישור' },
+      { title: 'שעות עשרוניות', kind: 'decimal' },
+      ...(ot ? [{ title: 'שעות נוספות' } as Col] : []),
+      ...(w && ot ? [{ title: 'תוספת נוספות/שבת', kind: 'money' } as Col] : []),
+      ...(w ? [{ title: 'שכר', kind: 'money' } as Col] : []), { title: 'ממתינים לאישור' },
     ],
     rows: input.rows.map((r) => [
-      r.name, r.nickname, r.days, formatHM(r.ms), Number(formatDecimalHours(r.ms)), ...(w ? [round2(r.wage)] : []), r.pending || '',
+      r.name, r.nickname, r.days, formatHM(r.ms), Number(formatDecimalHours(r.ms)),
+      ...(ot ? [r.overtimeMs ? formatHM(r.overtimeMs) : ''] : []),
+      ...(w && ot ? [round2(r.extra ?? 0)] : []),
+      ...(w ? [round2(r.wage)] : []), r.pending || '',
     ]),
     dayStart: input.rows.map(() => true),
   };
@@ -297,4 +311,48 @@ export async function exportPdf(input: ReportInput) {
 
 export async function buildPdfBlob(input: ReportInput): Promise<Blob> {
   return renderPdf(buildPages(input));
+}
+
+export interface PayrollEntry {
+  start: number;
+  end: number;
+  breakMin?: number;
+  rate: number;
+}
+
+/** Payroll workbook: a summary sheet plus one sheet of entries per employee. */
+export async function exportPayroll(input: TeamReportInput & { entries: Record<string, PayrollEntry[]>; ids: string[] }) {
+  const XLSX = await import('xlsx');
+  const wb = XLSX.utils.book_new();
+  wb.Workbook = { Views: [{ RTL: true }] };
+  const table = teamTable({ ...input, includeWage: true });
+  const summary = XLSX.utils.aoa_to_sheet([
+    ['עסק', input.businessName], ['תקופה', periodLabel(input.period)], [],
+    table.cols.map((c) => c.title), ...table.rows,
+  ]);
+  summary['!cols'] = table.cols.map(() => ({ wch: 16 }));
+  XLSX.utils.book_append_sheet(wb, summary, 'סיכום');
+  const used = new Set<string>();
+  input.rows.forEach((r, i) => {
+    const list = [...(input.entries[input.ids[i]] ?? [])].sort((a, b) => a.start - b.start);
+    const rows = list.map((e) => {
+      const ms = Math.max(0, e.end - e.start - (e.breakMin ?? 0) * 60_000);
+      return [formatDate(e.start), weekdayHe(e.start), toTimeStr(e.start), toTimeStr(e.end), e.breakMin ?? 0, formatHM(ms), Number(formatDecimalHours(ms)), e.rate, round2((ms / 3_600_000) * e.rate)];
+    });
+    const ws = XLSX.utils.aoa_to_sheet([
+      ['עובד', r.name], ['תפקיד', r.nickname], [],
+      ['תאריך', 'יום', 'כניסה', 'יציאה', 'הפסקה (דק׳)', 'שעות', 'שעות עשרוניות', 'תעריף', 'שכר בסיס'],
+      ...rows, [],
+      ['סה"כ שעות', formatHM(r.ms)], ...(r.overtimeMs ? [['מתוכן נוספות', formatHM(r.overtimeMs)]] : []),
+      ...(r.extra ? [['תוספת נוספות/שבת', round2(r.extra)]] : []), ['סה"כ לתשלום', round2(r.wage)],
+    ]);
+    ws['!cols'] = Array.from({ length: 9 }, () => ({ wch: 13 }));
+    // Sheet names: max 31 chars, unique, no []:*?/\
+    let name = (r.name.replace(/[[\]:*?/\\]/g, '') || 'עובד').slice(0, 28);
+    while (used.has(name)) name = `${name.slice(0, 26)}_${used.size}`;
+    used.add(name);
+    XLSX.utils.book_append_sheet(wb, ws, name);
+  });
+  const out = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+  await download(new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `${teamBase(input)}_שכר.xlsx`);
 }

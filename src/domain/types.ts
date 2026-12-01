@@ -13,6 +13,19 @@ export interface RateEntry {
   rate: number;
 }
 
+/** Overtime and Shabbat pay (Israeli defaults: 8.6h day, 2h at 125%, then 150%; Shabbat 150%). */
+export interface PayRules {
+  overtime?: boolean;
+  /** Regular hours per day before overtime. */
+  dayHours?: number;
+  /** Hours at the first overtime rate. */
+  ot1Hours?: number;
+  ot1?: number;
+  ot2?: number;
+  shabbat?: boolean;
+  shabbatRate?: number;
+}
+
 export interface Employer extends BaseRecord {
   name: string;
   employeeName: string;
@@ -27,6 +40,8 @@ export interface Employer extends BaseRecord {
   /** Where reports are sent (optional). */
   contactEmail?: string;
   contactPhone?: string;
+  /** Overtime / Shabbat rules (set by the manager for a managed employer). */
+  payRules?: PayRules | null;
 }
 
 export interface Shift extends BaseRecord {
@@ -42,6 +57,11 @@ export interface Shift extends BaseRecord {
   approval?: 'approved' | 'pending';
   /** Manager mode: the manager corrected this entry. Set by the server. */
   managerEdited?: boolean;
+  /** Unpaid break inside the entry, in minutes. */
+  breakMin?: number;
+  /** Manager mode: the manager's last decision on this entry (set by the server). */
+  decision?: 'approved' | 'rejected' | 'edited' | 'added' | 'deleted' | null;
+  decisionAt?: number | null;
 }
 
 export interface Settings {
@@ -59,9 +79,15 @@ export interface Settings {
   /** How the user said they use the app (onboarding). */
   role?: 'self' | 'employee' | 'manager';
   /** The business this user owns (manager mode), cached for the Team tab. */
-  business?: { id: string; name: string; code: string; suspended?: boolean } | null;
+  business?: { id: string; name: string; code: string; suspended?: boolean; payRules?: PayRules | null } | null;
   /** Months approved (locked) by managers, as "businessId:YYYY-MM". */
   lockedMonths?: string[];
+  /** Manager decisions up to this time were already shown to the employee. */
+  seenDecisionsAt?: number;
+  /** Remind to clock out after this many hours (0 = off). */
+  longShiftHours?: number;
+  /** Announcements already read (ids, "b:<id>" / "a:<id>"). */
+  readAnnouncements?: string[];
   updatedAt: number;
 }
 

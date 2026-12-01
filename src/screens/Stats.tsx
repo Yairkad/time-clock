@@ -22,7 +22,7 @@ export function Stats({ onBack }: { onBack: () => void }) {
   const perEmployer = employers.map((e) => ({
     e,
     color: service.colorOf(e),
-    t: totals(service.shifts(e.id).filter((s) => inPeriod(s, period))),
+    t: totals(service.shifts(e.id).filter((s) => inPeriod(s, period)), e.payRules),
   }));
   const maxMs = Math.max(...perEmployer.map((x) => x.t.ms), 1);
 

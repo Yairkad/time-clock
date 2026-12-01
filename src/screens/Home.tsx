@@ -5,10 +5,12 @@ import { dailyPoints } from '../domain/stats';
 import { useState } from 'react';
 import { OverlapList } from '../components/ShiftForm';
 import { SummaryLine } from '../components/SummaryLine';
+import { EmployeeUpdates } from '../components/EmployeeUpdates';
+import { MyPlans } from './Schedule';
 import { useDialogs } from '../components/Dialogs';
 import { useActiveEmployer, useData, useNow } from '../data/context';
 import {
-  currentMonthPeriod, currentRate, durationMs, formatDate, formatHM, formatHMS, formatMoney, inPeriod, toTimeStr, todayPeriod, totals, wage, weekdayHe,
+  currentMonthPeriod, currentRate, monthForecast, durationMs, formatDate, formatHM, formatHMS, formatMoney, inPeriod, toTimeStr, todayPeriod, totals, wage, weekdayHe,
 } from '../domain/calc';
 
 /** Sunday 00:00 of the current week (Israeli week). */
@@ -32,8 +34,8 @@ export function Home({ goEmployers, goStats, goTeam, goJournal }: { goEmployers:
       return (
         <div className="empty">
           <h2>{st.business.name}</h2>
-          <p>את העובדים, השעות והאישורים מנהלים בלשונית "צוות".</p>
-          <button className="btn primary" onClick={goTeam}>לצוות</button>
+          <p>את העובדים, השעות והאישורים מנהלים במצב "ניהול עסק".</p>
+          <button className="btn primary" onClick={goTeam}>לניהול העסק</button>
           <p className="muted small-text">רוצה לרשום גם שעות לעצמך? <button className="link" onClick={goEmployers}>הוספת עבודה</button></p>
         </div>
       );
@@ -42,7 +44,7 @@ export function Home({ goEmployers, goStats, goTeam, goJournal }: { goEmployers:
       return (
         <div className="empty">
           <h2>הבקשה לפתיחת העסק נשלחה</h2>
-          <p>לאחר אישור מנהל המערכת תופיע כאן לשונית "צוות" וקוד הצטרפות לעובדים.</p>
+          <p>לאחר אישור מנהל המערכת יופיע מצב "ניהול עסק" עם קוד הצטרפות לעובדים.</p>
           <p className="muted small-text">מצב הבקשה מופיע בהגדרות ← עסקים וצוות.</p>
         </div>
       );
@@ -60,15 +62,18 @@ export function Home({ goEmployers, goStats, goTeam, goJournal }: { goEmployers:
   const activeElsewhere = active && !activeHere ? active : undefined;
   const otherEmployer = activeElsewhere && service.employer(activeElsewhere.employerId);
   const shifts = service.shifts(employer.id);
-  const today = totals(shifts.filter((s) => inPeriod(s, todayPeriod())));
-  const week = totals(shifts.filter((s) => s.start >= startOfWeek()));
+  const rules = employer.payRules;
+  const today = totals(shifts.filter((s) => inPeriod(s, todayPeriod())), rules);
+  const week = totals(shifts.filter((s) => s.start >= startOfWeek()), rules);
   const recent = shifts.slice(0, 6);
   const liveMs = activeHere ? durationMs(activeHere, now) : 0;
   const liveWage = activeHere ? wage(activeHere, now) : 0;
+  const longHours = service.settings().longShiftHours ?? 10;
   // Today's hours for the ring: closed entries + the running one.
   const targetMs = (service.settings().dailyTargetHours || 9) * 3_600_000;
   const todayMsLive = today.ms + (activeHere && inPeriod(activeHere, todayPeriod()) ? durationMs(activeHere, now) : 0);
-  const month = totals(shifts.filter((s) => inPeriod(s, currentMonthPeriod())));
+  const month = totals(shifts.filter((s) => inPeriod(s, currentMonthPeriod())), rules);
+  const forecast = monthForecast(month.wage);
 
   const start = async () => {
     if (activeElsewhere) {
@@ -135,6 +140,9 @@ export function Home({ goEmployers, goStats, goTeam, goJournal }: { goEmployers:
               שכר מצטבר: <b>{formatMoney(wage(activeHere, now))}</b>
               {todayMsLive > targetMs && <span className="over"> · +{formatHM(todayMsLive - targetMs)} מעבר ליעד</span>}
             </div>
+            {longHours > 0 && liveMs > longHours * 3_600_000 && (
+              <div className="warn"><TriangleAlert size={16} /> הרישום פתוח כבר {formatHM(liveMs)} — אולי שכחת לסיים? אפשר לסיים ולתקן את השעה ביומן.</div>
+            )}
             <button className="big-btn stop" onClick={end} disabled={busy}>סיום</button>
           </>
         ) : (
@@ -160,6 +168,8 @@ export function Home({ goEmployers, goStats, goTeam, goJournal }: { goEmployers:
 
       </div>
       <div className="home-b">
+      <EmployeeUpdates />
+      <MyPlans />
       {/* Desktop: three stat cards; phone keeps the compact summary below. */}
       <div className="stat-row desk-only">
         {(
@@ -174,6 +184,7 @@ export function Home({ goEmployers, goStats, goTeam, goJournal }: { goEmployers:
             <small>{label}</small>
             <b>{formatHM(t.ms + liveMs)}</b>
             <span>{formatMoney(t.wage + liveWage)}</span>
+            {label === 'החודש' && forecast > month.wage + 1 && <small className="muted">צפי לסוף החודש: {formatMoney(forecast)}</small>}
           </div>
         ))}
       </div>
@@ -181,6 +192,7 @@ export function Home({ goEmployers, goStats, goTeam, goJournal }: { goEmployers:
       <div className="card home-summary mobile-only">
         <SummaryLine t={today} label="היום:" showDays={false} />
         <SummaryLine t={month} label="החודש:" />
+        {forecast > month.wage + 1 && <p className="muted small-text">צפי לסוף החודש בקצב הנוכחי: <b>{formatMoney(forecast)}</b></p>}
         {activeHere && <p className="muted small-text">* רישום פעיל ייכלל בסיכום לאחר הסיום.</p>}
       </div>
 

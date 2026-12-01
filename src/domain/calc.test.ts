@@ -136,3 +136,25 @@ describe('avatar initials', () => {
     expect(initials('')).toBe('?');
   });
 });
+
+import { payBreakdown, durationMs as dur2 } from './calc';
+describe('pay rules', () => {
+  const day = (d: string, h0: number, h1: number, rate = 40, breakMin = 0) => {
+    const [y, m, dd] = d.split('-').map(Number);
+    return { start: new Date(y, m - 1, dd, h0).getTime(), end: new Date(y, m - 1, dd, h1).getTime(), rate, breakMin };
+  };
+  it('subtracts the break', () => {
+    expect(dur2(day('2026-11-30', 8, 16, 40, 30))).toBe(7.5 * 3_600_000);
+  });
+  it('overtime 125% then 150%', () => {
+    // Monday 12h: 8.6 regular, 2 at 125%, 1.4 at 150%
+    const p = payBreakdown([day('2026-11-30', 8, 20)], { overtime: true });
+    expect(p.total).toBeCloseTo(40 * (8.6 + 2 * 1.25 + 1.4 * 1.5));
+    expect(p.overtimeMs).toBeCloseTo(3.4 * 3_600_000);
+  });
+  it('shabbat 150%', () => {
+    const p = payBreakdown([day('2026-11-28', 8, 12)], { shabbat: true });
+    expect(p.total).toBeCloseTo(40 * 4 * 1.5);
+    expect(p.extra).toBeCloseTo(40 * 4 * 0.5);
+  });
+});

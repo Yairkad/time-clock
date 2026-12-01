@@ -6,6 +6,7 @@ import type { Member, TeamShift } from '../data/team';
 import { formatHM, formatHMS, toTimeStr } from '../domain/calc';
 import { memberName, SuspendedNote, useMonthTeam } from './Business';
 import { TeamMember } from './TeamMember';
+import { inviteLink } from '../invite';
 
 /** Business manager: employees list; "team/<id>" opens one employee. */
 export function Team({ path, go }: { path: string; go: (p: string) => void }) {
@@ -15,7 +16,7 @@ export function Team({ path, go }: { path: string; go: (p: string) => void }) {
 }
 
 export async function shareInvite(name: string, code: string, toast: (m: string) => void) {
-  const text = `הצטרפות ל"${name}" באפליקציית שעון נוכחות: הגדרות ← עסקים וצוות ← הצטרפות לעסק בקוד\nקוד: ${code}\nהורדה: https://github.com/Yairkad/time-clock/releases/latest/download/time-clock.apk`;
+  const text = `הזמנה להצטרף ל"${name}" באפליקציית שעון נוכחות.\nהתקנה והצטרפות: ${inviteLink(code)}\nקוד הצטרפות: ${code}\n(כבר מותקן? הגדרות ← עסקים וצוות ← הצטרפות לעסק בקוד)`;
   try {
     if (navigator.share) await navigator.share({ text });
     else {
@@ -39,7 +40,7 @@ function Employees({ go }: { go: (p: string) => void }) {
   if (b.suspended) return <div className="settings2"><h2>עובדים</h2><SuspendedNote /></div>;
 
   const monthMs = (uid: string) =>
-    data.shifts.filter((s) => s.user_id === uid).reduce((a, s) => a + ((s.end ?? now) - s.start), 0);
+    data.shifts.filter((s) => s.user_id === uid).reduce((a, s) => a + Math.max(0, (s.end ?? now) - s.start - (s.breakMin ?? 0) * 60_000), 0);
   const active = data.members.filter((m) => m.status === 'active');
   const left = data.members.filter((m) => m.status === 'left');
   const row = (m: Member) => {

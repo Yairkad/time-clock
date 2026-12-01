@@ -51,6 +51,7 @@ export function navItems(mode: Mode): NavItem[] {
       { id: 'approvals', label: 'אישורים', Icon: ListChecks },
       { id: 'team', label: 'עובדים', Icon: Users },
       { id: 'reports', label: 'דוחות', Icon: ChartColumn },
+      { id: 'schedule', label: 'סידור עבודה', Icon: CalendarDays, deskOnly: true },
       SETTINGS,
     ];
   }
@@ -65,9 +66,9 @@ export function navItems(mode: Mode): NavItem[] {
 /** Which mode a route belongs to (settings and stats belong to whichever is current). */
 export function modeOfRoute(root: string): Mode | null {
   if (['dash', 'businesses', 'users', 'audit'].includes(root)) return 'admin';
-  if (['today', 'approvals', 'team', 'reports'].includes(root)) return 'business';
+  if (['today', 'approvals', 'team', 'reports', 'schedule'].includes(root)) return 'business';
   if (['home', 'journal'].includes(root)) return 'personal';
   return null;
 }
 
-export const ALL_ROUTES = ['home', 'journal', 'stats', 'settings', 'dash', 'businesses', 'users', 'audit', 'today', 'approvals', 'team', 'reports'];
+export const ALL_ROUTES = ['home', 'journal', 'stats', 'settings', 'dash', 'businesses', 'users', 'audit', 'today', 'approvals', 'team', 'reports', 'schedule'];

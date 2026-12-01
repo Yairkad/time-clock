@@ -23,7 +23,7 @@ describe('roles', () => {
 describe('navigation', () => {
   it('each mode has its own screens', () => {
     expect(navItems('admin').map((n) => n.id)).toEqual(['dash', 'businesses', 'users', 'settings']);
-    expect(navItems('business').map((n) => n.id)).toEqual(['today', 'approvals', 'team', 'reports', 'settings']);
+    expect(navItems('business').map((n) => n.id)).toEqual(['today', 'approvals', 'team', 'reports', 'schedule', 'settings']);
     expect(navItems('personal').map((n) => n.id)).toEqual(['home', 'journal', 'stats', 'settings']);
   });
   it('routes map back to their mode', () => {

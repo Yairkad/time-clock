@@ -5,6 +5,7 @@ import { Group, Row } from '../../components/SettingsList';
 import { useData, useSync, useTeam } from '../../data/context';
 import type { Employer } from '../../domain/types';
 import { businessSetting, type BusinessRequest } from '../../data/team';
+import { takeInviteCode } from '../../invite';
 
 /** Settings group: the business you own (manager) and businesses you joined (employee). */
 export function BusinessesGroup({ go }: { go: (path: string) => void }) {
@@ -12,7 +13,7 @@ export function BusinessesGroup({ go }: { go: (path: string) => void }) {
   const { status } = useSync();
   const team = useTeam();
   const [dialog, setDialog] = useState<'create' | 'join' | null>(null);
-  const [leaving, setLeaving] = useState<Employer | null>(null);
+  const [inviteCode, setInviteCode] = useState('');
   const [admin, setAdmin] = useState(false);
   const [request, setRequest] = useState<BusinessRequest | null>(null);
   const signedIn = !!team && status.state !== 'signed-out' && status.state !== 'disabled';
@@ -34,6 +35,16 @@ export function BusinessesGroup({ go }: { go: (path: string) => void }) {
     team.myRequest().then(setRequest).catch(() => setRequest(null));
   }, [signedIn, team, service, dialog]);
 
+  // Opened from an invite link: offer to join with the code filled in.
+  useEffect(() => {
+    if (!signedIn) return;
+    const c = takeInviteCode();
+    if (c) {
+      setInviteCode(c);
+      setDialog('join');
+    }
+  }, [signedIn]);
+
   if (!team) return null;
 
   return (
@@ -51,7 +62,7 @@ export function BusinessesGroup({ go }: { go: (path: string) => void }) {
               lead={<span className="emp-dot" style={{ background: service.colorOf(e) }} />}
               title={e.name}
               sub="עובד · מנוהל ע״י העסק"
-              onClick={() => setLeaving(e)}
+              onClick={() => go(`settings/employer/${e.id}`)}
             />
           ))}
           {!owned && request?.status === 'pending' && (
@@ -81,8 +92,7 @@ export function BusinessesGroup({ go }: { go: (path: string) => void }) {
           }}
         />
       )}
-      {dialog === 'join' && <JoinDialog onClose={() => setDialog(null)} />}
-      {leaving && <LeaveDialog employer={leaving} onClose={() => setLeaving(null)} />}
+      {dialog === 'join' && <JoinDialog initialCode={inviteCode} onClose={() => setDialog(null)} />}
     </Group>
   );
 }
@@ -134,17 +144,17 @@ export function CreateDialog({ admin, onClose, onDone }: { admin: boolean; onClo
   );
 }
 
-function JoinDialog({ onClose }: { onClose: () => void }) {
+export function JoinDialog({ onClose, initialCode = '' }: { onClose: () => void; initialCode?: string }) {
   const { service } = useData();
   const team = useTeam()!;
   const { toast } = useDialogs();
-  const [code, setCode] = useState('');
+  const [code, setCode] = useState(initialCode);
   const [rate, setRate] = useState('');
   const [busy, setBusy] = useState(false);
   const save = async () => {
-    const r = Number(rate);
+    const r = rate ? Number(rate) : 0;
     if (!code.trim()) return toast('יש להזין קוד', 'error');
-    if (!rate || !(r >= 0)) return toast('יש להזין תעריף שעתי', 'error');
+    if (!(r >= 0)) return toast('תעריף לא תקין', 'error');
     setBusy(true);
     try {
       const s = service.settings();
@@ -170,7 +180,8 @@ function JoinDialog({ onClose }: { onClose: () => void }) {
         </label>
         <label>
           תעריף שעתי (₪)
-          <input type="number" inputMode="decimal" min="0" step="0.01" value={rate} onChange={(e) => setRate(e.target.value)} />
+          <input type="number" inputMode="decimal" min="0" step="0.01" value={rate} onChange={(e) => setRate(e.target.value)} placeholder="אופציונלי" />
+          <span className="muted small-text">אם המנהל קובע תעריף — התעריף שלו יחליף את זה.</span>
         </label>
       </div>
       <div className="actions">
@@ -181,7 +192,7 @@ function JoinDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
-function LeaveDialog({ employer, onClose }: { employer: Employer; onClose: () => void }) {
+export function LeaveDialog({ employer, onClose }: { employer: Employer; onClose: () => void }) {
   const { service } = useData();
   const team = useTeam()!;
   const { toast } = useDialogs();

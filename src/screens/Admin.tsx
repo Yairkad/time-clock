@@ -222,12 +222,15 @@ export function AdminBusinesses({ path, go }: { path: string; go: (r: string) =>
   const { data, loading, reload } = useBusinesses();
   const decide = useDecide(reload);
   const [creating, setCreating] = useState(false);
+  const [bq, setBq] = useState('');
   const openId = path.split('/')[1];
   const opened = data.businesses.find((b) => b.id === openId);
   if (openId && opened) return <BusinessView b={opened} onBack={() => go('businesses')} onChanged={reload} />;
 
   const pending = data.requests.filter((r) => r.status === 'pending');
   const done = data.requests.filter((r) => r.status !== 'pending');
+  const t = bq.trim().toLowerCase();
+  const shownBiz = data.businesses.filter((b) => !t || [b.name, b.owner_name, b.owner_username, b.join_code].some((v) => (v ?? '').toLowerCase().includes(t)));
 
   return (
     <div className="settings2 admin">
@@ -244,9 +247,13 @@ export function AdminBusinesses({ path, go }: { path: string; go: (r: string) =>
           ))}
         </Group>
       )}
+      {data.businesses.length > 5 && (
+        <input className="admin-search" type="search" placeholder="חיפוש עסק, מנהל או קוד" value={bq} onChange={(e) => setBq(e.target.value)} />
+      )}
       <Group>
         {!loading && data.businesses.length === 0 && <div className="sgroup-pad muted">עדיין אין עסקים.</div>}
-        {data.businesses.map((b) => (
+        {!loading && data.businesses.length > 0 && shownBiz.length === 0 && <div className="sgroup-pad muted">לא נמצאו עסקים.</div>}
+        {shownBiz.map((b) => (
           <Row
             key={b.id}
             title={<>{b.name}{b.suspended_at && <span className="tag bad">מושבת</span>}{b.pending > 0 && <span className="tag warn">{b.pending} ממתינים</span>}</>}

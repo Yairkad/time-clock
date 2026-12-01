@@ -26,6 +26,8 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      - name: Add the latest APK to the site (landing page download)
+        run: curl -fsSL -o dist/time-clock.apk https://github.com/${{ github.repository }}/releases/latest/download/time-clock.apk || echo "::warning::no released APK"
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
