@@ -9,7 +9,7 @@ import { ShiftForm } from '../components/ShiftForm';
 import { SummaryLine } from '../components/SummaryLine';
 import { useActiveEmployer, useData, useNow, useTeam } from '../data/context';
 import {
-  type Totals, currentRate, findOverlaps, formatDate, formatDecimalHours, formatHM, formatMoney, groupByDay, inPeriod, periodLabel, toDateKey, toTimeStr, totals, weekdayHe,
+  type Totals, currentRate, findOverlaps, formatDate, formatDecimalHours, formatHM, formatMoney, formatTotal, formatRate, groupByDay, inPeriod, periodLabel, toDateKey, toTimeStr, totals, weekdayHe,
 } from '../domain/calc';
 import type { Shift } from '../domain/types';
 
@@ -194,10 +194,10 @@ function JournalSide({ t, rate, label }: { t: Totals; rate: number; label: strin
       <small className="muted">שעות ({formatDecimalHours(t.ms)})</small>
       <div className="js-kv"><span>ימי עבודה</span><b>{t.days}</b></div>
       <div className="js-kv"><span>ממוצע ליום</span><b>{formatHM(avg)}</b></div>
-      <div className="js-kv"><span>תעריף נוכחי</span><b>{formatMoney(rate)}</b></div>
+      <div className="js-kv"><span>תעריף נוכחי</span><b>{formatRate(rate)}</b></div>
       {!!t.overtimeMs && <div className="js-kv"><span>שעות נוספות</span><b>{formatHM(t.overtimeMs)}</b></div>}
       {!!t.extra && <div className="js-kv"><span>תוספת נוספות / שבת</span><b>{formatMoney(t.extra)}</b></div>}
-      <div className="js-kv total"><span>לתשלום</span><b>{formatMoney(t.wage)}</b></div>
+      <div className="js-kv total"><span>לתשלום</span><b>{formatTotal(t.wage)}</b></div>
     </aside>
   );
 }

@@ -2,7 +2,8 @@ import type { RealtimeChannel } from '@supabase/supabase-js';
 import { createClient } from '@supabase/supabase-js';
 import { SUPABASE_KEY, SUPABASE_URL } from '../config';
 import { authMessage, toAuthEmail, type SyncAdapter } from './syncAdapter';
-import type { PayRules } from '../domain/types';
+import type { BankDetails, PayRules } from '../domain/types';
+import { prettyUsername } from './username';
 
 export interface Business {
   id: string;
@@ -54,6 +55,10 @@ export interface Member {
   nickname: string;
   status: 'active' | 'left';
   joined_at: string;
+  /** The employee's own overtime / Shabbat rules (null = like the business). */
+  pay_rules?: PayRules | null;
+  /** Bank details the employee shared. */
+  bank?: BankDetails | null;
 }
 
 export interface TeamShift {
@@ -248,6 +253,13 @@ export class TeamService {
     if (error) throw teamError(error);
   }
 
+  /** A new join code; the old one stops working (members stay). */
+  async regenerateCode(businessId: string): Promise<string> {
+    const { data, error } = await this.db.rpc('regenerate_join_code', { p_business: businessId });
+    if (error) throw teamError(error);
+    return data as string;
+  }
+
   async renameBusiness(businessId: string, name: string) {
     const { error } = await this.db.from('businesses').update({ name: name.trim() }).eq('id', businessId);
     if (error) throw teamError(error);
@@ -256,7 +268,7 @@ export class TeamService {
   /** Members and their (non-deleted) shifts at the business from `sinceMs`, plus any open shift. */
   async teamData(businessId: string, sinceMs: number): Promise<{ members: Member[]; shifts: TeamShift[] }> {
     const [m, s] = await Promise.all([
-      this.db.from('business_members').select('user_id,display_name,nickname,status,joined_at').eq('business_id', businessId),
+      this.db.from('business_members').select('*').eq('business_id', businessId),
       this.db
         .from('shifts')
         .select('*')
@@ -370,6 +382,17 @@ export class TeamService {
 
   async removeMember(businessId: string, userId: string, keepHistory: boolean) {
     const { error } = await this.db.rpc('remove_member', { p_business: businessId, p_user: userId, p_keep_history: keepHistory });
+    if (error) throw teamError(error);
+  }
+
+  async setMemberPayRules(businessId: string, userId: string, rules: PayRules | null) {
+    const { error } = await this.db.rpc('set_member_pay_rules', { p_business: businessId, p_user: userId, p_rules: rules });
+    if (error) throw teamError(error);
+  }
+
+  /** Shares my bank details with every business I joined (null stops sharing). */
+  async updateMyBank(bank: BankDetails | null) {
+    const { error } = await this.db.rpc('update_my_bank', { p_bank: bank });
     if (error) throw teamError(error);
   }
 
@@ -531,14 +554,14 @@ export class TeamService {
   async listRequests(): Promise<BusinessRequest[]> {
     const { data, error } = await this.db.from('business_requests').select('*').order('created_at', { ascending: false });
     if (error) throw teamError(error);
-    return (data ?? []) as BusinessRequest[];
+    return ((data ?? []) as BusinessRequest[]).map((r) => ({ ...r, username: prettyUsername(r.username) }));
   }
 
   /** Admin overview of all businesses (aggregates only). */
   async adminBusinesses(): Promise<AdminBusiness[]> {
     const { data, error } = await this.db.rpc('admin_businesses');
     if (error) throw teamError(error);
-    return (data ?? []) as AdminBusiness[];
+    return ((data ?? []) as AdminBusiness[]).map((b) => ({ ...b, owner_username: prettyUsername(b.owner_username) }));
   }
 
   async adminCreateBusiness(name: string, ownerId: string | null): Promise<string> {
@@ -580,7 +603,7 @@ export class TeamService {
   async adminBusinessMembers(businessId: string): Promise<AdminMember[]> {
     const { data, error } = await this.db.rpc('admin_business_members', { p_business: businessId });
     if (error) throw teamError(error);
-    return (data ?? []) as AdminMember[];
+    return ((data ?? []) as AdminMember[]).map((m) => ({ ...m, username: prettyUsername(m.username) }));
   }
 
   async adminSetSuspended(businessId: string, suspended: boolean) {
@@ -597,7 +620,7 @@ export class TeamService {
   async adminUsers(): Promise<AdminUser[]> {
     const { data, error } = await this.db.rpc('admin_users');
     if (error) throw teamError(error);
-    return (data ?? []) as AdminUser[];
+    return ((data ?? []) as AdminUser[]).map((u) => ({ ...u, username: prettyUsername(u.username) }));
   }
 
   async adminStats(): Promise<AdminStats | null> {
@@ -609,7 +632,7 @@ export class TeamService {
   async adminAudit(limit = 100): Promise<AuditEntry[]> {
     const { data, error } = await this.db.rpc('admin_audit_log', { p_limit: limit });
     if (error) throw teamError(error);
-    return (data ?? []) as AuditEntry[];
+    return ((data ?? []) as AuditEntry[]).map((a) => ({ ...a, admin_username: prettyUsername(a.admin_username) }));
   }
 
   async adminResetPassword(userId: string, password: string) {

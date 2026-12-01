@@ -1,9 +1,9 @@
 import { saveFile } from '../native/files';
 import {
-  formatDate, formatDecimalHours, formatHM, formatMoney, groupByDay, periodLabel, toDateKey, toTimeStr, totals,
+  bankLine, formatDate, formatDecimalHours, formatTotal, roundShekel, formatHM, formatMoney, groupByDay, periodLabel, toDateKey, toTimeStr, totals,
   weekdayHe,
 } from '../domain/calc';
-import type { Employer, Period, Shift } from '../domain/types';
+import type { BankDetails, Employer, Period, Shift } from '../domain/types';
 
 export interface ReportInput {
   employer: Employer;
@@ -15,6 +15,8 @@ export interface ReportInput {
   includeWage: boolean;
   /** true: every start/end entry; false: one row per day. */
   detailed: boolean;
+  /** The employee's bank details for the transfer. */
+  bank?: BankDetails | null;
 }
 
 type Cell = string | number;
@@ -84,8 +86,8 @@ function summaryRows(input: ReportInput): (string | number)[][] {
     ['סך שעות', formatHM(t.ms)],
     ['סך שעות עשרוניות', Number(formatDecimalHours(t.ms))],
     ...(t.overtimeMs ? [['מתוכן שעות נוספות', formatHM(t.overtimeMs)]] : []),
-    ...(input.includeWage && t.extra ? [['תוספת שעות נוספות / שבת', Math.round(t.extra * 100) / 100]] : []),
-    ...(input.includeWage ? [['סך לתשלום', Math.round(t.wage * 100) / 100]] : []),
+    ...(input.includeWage && t.extra ? [['תוספת שעות נוספות / שבת', round2(t.extra)]] : []),
+    ...(input.includeWage ? [['סך לתשלום', roundShekel(t.wage)]] : []),
   ];
 }
 
@@ -94,6 +96,7 @@ function headerRows(input: ReportInput): (string | number)[][] {
     ['מעסיק', input.employer.name],
     ['עובד', input.employeeName],
     ['תקופה', periodLabel(input.period)],
+    ...(input.includeWage && bankLine(input.bank) ? [['פרטי חשבון להעברה', bankLine(input.bank)]] : []),
   ];
 }
 
@@ -193,7 +196,7 @@ function buildPages(input: ReportInput): HTMLElement[] {
   const t = totals(input.shifts, input.employer.payRules);
   return buildDocPages({
     title: 'דוח שעות עבודה',
-    meta: [['מעסיק', input.employer.name], ['עובד', input.employeeName], ['תקופה', periodLabel(input.period)]],
+    meta: headerRows(input).map(([k, v]) => [String(k), String(v)] as [string, string]),
     table: reportTable(input),
     summary: [
       { label: 'ימי עבודה', value: String(t.days) },
@@ -201,7 +204,7 @@ function buildPages(input: ReportInput): HTMLElement[] {
       { label: 'סך שעות עשרוניות', value: formatDecimalHours(t.ms) },
       ...(t.overtimeMs ? [{ label: 'מתוכן שעות נוספות', value: formatHM(t.overtimeMs) }] : []),
       ...(input.includeWage && t.extra ? [{ label: 'תוספת שעות נוספות / שבת', value: formatMoney(t.extra) }] : []),
-      ...(input.includeWage ? [{ label: 'סך לתשלום', value: formatMoney(t.wage), total: true }] : []),
+      ...(input.includeWage ? [{ label: 'סך לתשלום', value: formatTotal(t.wage), total: true }] : []),
     ],
   });
 }
@@ -237,6 +240,7 @@ export interface TeamReportRow {
   /** With pay rules: overtime hours and the overtime / Shabbat part of the wage. */
   overtimeMs?: number;
   extra?: number;
+  bank?: BankDetails | null;
 }
 
 export interface TeamReportInput {
@@ -249,6 +253,7 @@ export interface TeamReportInput {
 function teamTable(input: TeamReportInput): Table {
   const w = input.includeWage;
   const ot = input.rows.some((r) => r.overtimeMs || r.extra);
+  const bank = w && input.rows.some((r) => bankLine(r.bank));
   return {
     cols: [
       { title: 'עובד' }, { title: 'תפקיד' }, { title: 'ימי עבודה' }, { title: 'סה"כ שעות', kind: 'strong' },
@@ -256,12 +261,14 @@ function teamTable(input: TeamReportInput): Table {
       ...(ot ? [{ title: 'שעות נוספות' } as Col] : []),
       ...(w && ot ? [{ title: 'תוספת נוספות/שבת', kind: 'money' } as Col] : []),
       ...(w ? [{ title: 'שכר', kind: 'money' } as Col] : []), { title: 'ממתינים לאישור' },
+      ...(bank ? [{ title: 'פרטי חשבון' } as Col] : []),
     ],
     rows: input.rows.map((r) => [
       r.name, r.nickname, r.days, formatHM(r.ms), Number(formatDecimalHours(r.ms)),
       ...(ot ? [r.overtimeMs ? formatHM(r.overtimeMs) : ''] : []),
       ...(w && ot ? [round2(r.extra ?? 0)] : []),
-      ...(w ? [round2(r.wage)] : []), r.pending || '',
+      ...(w ? [roundShekel(r.wage)] : []), r.pending || '',
+      ...(bank ? [bankLine(r.bank)] : []),
     ]),
     dayStart: input.rows.map(() => true),
   };
@@ -279,7 +286,7 @@ export async function exportTeam(input: TeamReportInput, format: 'pdf' | 'xlsx' 
     { label: 'עובדים', value: String(input.rows.length) },
     { label: 'סך שעות', value: formatHM(totalMs) },
     { label: 'סך שעות עשרוניות', value: formatDecimalHours(totalMs) },
-    ...(input.includeWage ? [{ label: 'סך לתשלום', value: formatMoney(totalWage), total: true }] : []),
+    ...(input.includeWage ? [{ label: 'סך לתשלום', value: formatTotal(totalWage), total: true }] : []),
   ];
   if (format === 'pdf') {
     await download(await renderPdf(buildDocPages({ title: 'דוח צוות', meta, table, summary })), `${teamBase(input)}.pdf`);
@@ -340,11 +347,11 @@ export async function exportPayroll(input: TeamReportInput & { entries: Record<s
       return [formatDate(e.start), weekdayHe(e.start), toTimeStr(e.start), toTimeStr(e.end), e.breakMin ?? 0, formatHM(ms), Number(formatDecimalHours(ms)), e.rate, round2((ms / 3_600_000) * e.rate)];
     });
     const ws = XLSX.utils.aoa_to_sheet([
-      ['עובד', r.name], ['תפקיד', r.nickname], [],
+      ['עובד', r.name], ['תפקיד', r.nickname], ...(bankLine(r.bank) ? [['פרטי חשבון להעברה', bankLine(r.bank)]] : []), [],
       ['תאריך', 'יום', 'כניסה', 'יציאה', 'הפסקה (דק׳)', 'שעות', 'שעות עשרוניות', 'תעריף', 'שכר בסיס'],
       ...rows, [],
       ['סה"כ שעות', formatHM(r.ms)], ...(r.overtimeMs ? [['מתוכן נוספות', formatHM(r.overtimeMs)]] : []),
-      ...(r.extra ? [['תוספת נוספות/שבת', round2(r.extra)]] : []), ['סה"כ לתשלום', round2(r.wage)],
+      ...(r.extra ? [['תוספת נוספות/שבת', round2(r.extra)]] : []), ['סה"כ לתשלום', roundShekel(r.wage)],
     ]);
     ws['!cols'] = Array.from({ length: 9 }, () => ({ wch: 13 }));
     // Sheet names: max 31 chars, unique, no []:*?/\

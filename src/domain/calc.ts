@@ -1,4 +1,4 @@
-import type { Employer, PayRules, Period, RateEntry, Shift } from './types';
+import type { BankDetails, Employer, PayRules, Period, RateEntry, Shift } from './types';
 
 const MS_MIN = 60_000;
 const MS_HOUR = 3_600_000;
@@ -125,9 +125,31 @@ export function wage(shift: Pick<Shift, 'start' | 'end' | 'rate'> & { breakMin?:
   return msToHours(durationMs(shift, now)) * shift.rate;
 }
 
+/** Whole shekels: up to 45 agorot rounds down, above that rounds up. */
+export function roundShekel(n: number): number {
+  const sign = n < 0 ? -1 : 1;
+  const agorot = Math.round(Math.abs(n) * 100);
+  const whole = Math.floor(agorot / 100);
+  return sign * (agorot % 100 <= 45 ? whole : whole + 1);
+}
+
 const currency = new Intl.NumberFormat('he-IL', { style: 'currency', currency: 'ILS', minimumFractionDigits: 2 });
+const wholeCurrency = new Intl.NumberFormat('he-IL', { style: 'currency', currency: 'ILS', minimumFractionDigits: 0, maximumFractionDigits: 0 });
+const rateCurrency = new Intl.NumberFormat('he-IL', { style: 'currency', currency: 'ILS', minimumFractionDigits: 0, maximumFractionDigits: 2 });
+
+/** Amounts of a single entry or day: with agorot. */
 export function formatMoney(n: number): string {
   return currency.format(Math.round(n * 100) / 100);
+}
+
+/** The final total to pay for a period: rounded to the nearest shekel. */
+export function formatTotal(n: number): string {
+  return wholeCurrency.format(roundShekel(n));
+}
+
+/** Hourly rates keep their agorot (35.50 stays 35.50). */
+export function formatRate(n: number): string {
+  return rateCurrency.format(Math.round(n * 100) / 100);
 }
 
 export function sortRates(rates: RateEntry[]): RateEntry[] {
@@ -345,4 +367,12 @@ export function monthForecast(wageSoFar: number, now = Date.now()): number {
   const elapsed = workdaysBetween(first, today);
   if (!elapsed || !wageSoFar) return wageSoFar;
   return (wageSoFar / elapsed) * workdaysBetween(first, last);
+}
+
+/** "בנק 12 · סניף 600 · חשבון 123456 · ע״ש דנה כהן" (empty when nothing is filled). */
+export function bankLine(b?: BankDetails | null): string {
+  if (!b) return '';
+  return [b.bank && `בנק ${b.bank}`, b.branch && `סניף ${b.branch}`, b.account && `חשבון ${b.account}`, b.holder && `ע״ש ${b.holder}`]
+    .filter(Boolean)
+    .join(' · ');
 }

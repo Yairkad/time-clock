@@ -158,3 +158,14 @@ describe('pay rules', () => {
     expect(p.extra).toBeCloseTo(40 * 4 * 0.5);
   });
 });
+
+import { roundShekel } from './calc';
+describe('rounding to a shekel', () => {
+  it('up to 45 agorot down, above up', () => {
+    expect(roundShekel(10.45)).toBe(10);
+    expect(roundShekel(10.46)).toBe(11);
+    expect(roundShekel(10.5)).toBe(11);
+    expect(roundShekel(10.449999)).toBe(10);
+    expect(roundShekel(0)).toBe(0);
+  });
+});

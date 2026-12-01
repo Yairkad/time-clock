@@ -5,7 +5,7 @@ import { useDialogs } from '../../components/Dialogs';
 import { Group, Row, SubHeader } from '../../components/SettingsList';
 import { useData } from '../../data/context';
 import { EMPLOYER_COLORS } from '../../data/service';
-import { currentRate, dateKeyToDisplay, DEFAULT_PAY_RULES, formatMoney, hasPayRules, sortRates, toDateKey } from '../../domain/calc';
+import { currentRate, dateKeyToDisplay, DEFAULT_PAY_RULES, formatRate, hasPayRules, sortRates, toDateKey } from '../../domain/calc';
 import type { PayRules } from '../../domain/types';
 
 /** Create (id = 'new') or edit an employer. */
@@ -135,7 +135,7 @@ export function EmployerScreen({ id, onBack }: { id: string; onBack: () => void 
               <ul>
                 {sortRates(employer.rates).map((r, i) => (
                   <li key={r.from}>
-                    {i === 0 ? 'מההתחלה' : `מ־${dateKeyToDisplay(r.from)}`}: {formatMoney(r.rate)}
+                    {i === 0 ? 'מההתחלה' : `מ־${dateKeyToDisplay(r.from)}`}: {formatRate(r.rate)}
                     {i > 0 && (
                       <button
                         className="link"
@@ -156,7 +156,12 @@ export function EmployerScreen({ id, onBack }: { id: string; onBack: () => void 
         </div>
       </Group>
 
-      <PayRulesGroup value={employer?.businessId ? employer.payRules ?? {} : rules} onChange={setRules} readOnly={!!employer?.businessId} />
+      <PayRulesGroup
+        value={employer?.businessId ? employer.payRules ?? {} : rules}
+        onChange={setRules}
+        readOnly={!!employer?.businessId}
+        note={employer?.businessId ? 'נקבע ע״י המנהל.' : undefined}
+      />
 
       <Group title="שליחת דוחות">
         <div className="sgroup-pad form">
@@ -196,35 +201,57 @@ export function EmployerScreen({ id, onBack }: { id: string; onBack: () => void 
 }
 
 /** Overtime and Shabbat pay (Israeli defaults). Shared with the business manager's settings. */
-export function PayRulesGroup({ value, onChange, readOnly }: { value: PayRules; onChange: (r: PayRules) => void; readOnly?: boolean }) {
+export function PayRulesGroup({ value, onChange, readOnly, note, bare }: {
+  value: PayRules; onChange: (r: PayRules) => void; readOnly?: boolean; note?: string; bare?: boolean;
+}) {
   const r = { ...DEFAULT_PAY_RULES, ...value };
   const set = (patch: Partial<PayRules>) => onChange({ ...value, ...patch });
   const num = (v: string) => (v === '' ? undefined : Number(v));
+  const body = (
+    <div className="sgroup-pad form">
+      {note && <span className="muted small-text">{note}</span>}
+      <SwitchRow
+        title="שעות נוספות"
+        sub={`אחרי ${r.dayHours} שעות ביום: ${r.ot1Hours} שעות ב־125%, ומעבר לזה 150%`}
+        checked={!!value.overtime}
+        disabled={readOnly}
+        onChange={(v) => set({ overtime: v })}
+      />
+      {value.overtime && !readOnly && (
+        <div className="pay-sub">
+          <label>
+            שעות רגילות ביום
+            <input type="number" inputMode="decimal" step="0.1" min="1" value={value.dayHours ?? ''} placeholder={String(r.dayHours)} onChange={(e) => set({ dayHours: num(e.target.value) })} />
+          </label>
+          <label>
+            שעות ב־125%
+            <input type="number" inputMode="decimal" step="0.5" min="0" value={value.ot1Hours ?? ''} placeholder={String(r.ot1Hours)} onChange={(e) => set({ ot1Hours: num(e.target.value) })} />
+          </label>
+        </div>
+      )}
+      <SwitchRow
+        title="תוספת שבת"
+        sub="150% על שעות ביום שבת"
+        checked={!!value.shabbat}
+        disabled={readOnly}
+        onChange={(v) => set({ shabbat: v })}
+      />
+    </div>
+  );
+  return bare ? body : <Group title="שעות נוספות ושבת">{body}</Group>;
+}
+
+/** A settings row with an on/off switch. */
+export function SwitchRow({ title, sub, checked, disabled, onChange }: {
+  title: string; sub?: string; checked: boolean; disabled?: boolean; onChange: (v: boolean) => void;
+}) {
   return (
-    <Group title="שעות נוספות ושבת">
-      <div className="sgroup-pad form">
-        {readOnly && <span className="muted small-text">נקבע ע״י המנהל.</span>}
-        <label className="check">
-          <input type="checkbox" disabled={readOnly} checked={!!value.overtime} onChange={(e) => set({ overtime: e.target.checked })} />
-          שעות נוספות (125% / 150%)
-        </label>
-        {value.overtime && (
-          <div className="row2">
-            <label>
-              שעות רגילות ביום
-              <input type="number" inputMode="decimal" step="0.1" min="1" disabled={readOnly} value={value.dayHours ?? ''} placeholder={String(r.dayHours)} onChange={(e) => set({ dayHours: num(e.target.value) })} />
-            </label>
-            <label>
-              שעות ב־125%
-              <input type="number" inputMode="decimal" step="0.5" min="0" disabled={readOnly} value={value.ot1Hours ?? ''} placeholder={String(r.ot1Hours)} onChange={(e) => set({ ot1Hours: num(e.target.value) })} />
-            </label>
-          </div>
-        )}
-        <label className="check">
-          <input type="checkbox" disabled={readOnly} checked={!!value.shabbat} onChange={(e) => set({ shabbat: e.target.checked })} />
-          תוספת שבת (150% על שעות ביום שבת)
-        </label>
-      </div>
-    </Group>
+    <label className={`switch-row ${disabled ? 'disabled' : ''}`}>
+      <span>
+        {title}
+        {sub && <small>{sub}</small>}
+      </span>
+      <input type="checkbox" className="switch" role="switch" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
+    </label>
   );
 }

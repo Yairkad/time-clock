@@ -79,10 +79,10 @@ export function SyncPanel() {
             autoComplete="username"
             autoCapitalize="none"
             spellCheck={false}
-            dir="ltr"
+            dir="auto"
             value={username}
             onChange={(e) => setUsername(e.target.value)}
-            placeholder="באנגלית, לדוגמה: yair"
+            placeholder="בעברית או באנגלית, לדוגמה: דנה כהן"
           />
         </label>
         <label>

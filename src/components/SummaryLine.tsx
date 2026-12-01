@@ -1,4 +1,4 @@
-import { formatDecimalHours, formatHM, formatMoney, type Totals } from '../domain/calc';
+import { formatDecimalHours, formatHM, formatTotal, type Totals } from '../domain/calc';
 
 /** One-line period summary: hours · work days · wage. */
 export function SummaryLine({
@@ -12,7 +12,7 @@ export function SummaryLine({
       {showDays && <span>· {t.days} ימי עבודה</span>}
       {showWage && (
         <span>
-          · <b>{formatMoney(t.wage)}</b>
+          · <b>{formatTotal(t.wage)}</b>
         </span>
       )}
     </div>

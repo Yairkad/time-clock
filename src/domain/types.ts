@@ -26,6 +26,14 @@ export interface PayRules {
   shabbatRate?: number;
 }
 
+/** Where to transfer the wage. */
+export interface BankDetails {
+  holder?: string;
+  bank?: string;
+  branch?: string;
+  account?: string;
+}
+
 export interface Employer extends BaseRecord {
   name: string;
   employeeName: string;
@@ -86,6 +94,10 @@ export interface Settings {
   seenDecisionsAt?: number;
   /** Remind to clock out after this many hours (0 = off). */
   longShiftHours?: number;
+  /** Bank details for wage transfers (printed on my reports). */
+  bank?: BankDetails | null;
+  /** Share the bank details with the businesses I joined (for payroll). */
+  shareBank?: boolean;
   /** Announcements already read (ids, "b:<id>" / "a:<id>"). */
   readAnnouncements?: string[];
   updatedAt: number;

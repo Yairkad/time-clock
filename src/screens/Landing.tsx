@@ -1,6 +1,6 @@
 import { BarChart3, Clock, Copy, Download, MonitorDown, Share, SquarePlus, Users, Wallet } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { peekInviteCode } from '../invite';
+import { appInviteLink, peekInviteCode } from '../invite';
 
 /** The APK is published next to the web app (see .github/workflows/android.yml). */
 const APK_HREF = './time-clock.apk';
@@ -74,6 +74,7 @@ export function Landing({ onContinue }: { onContinue: () => void }) {
         <img src="icon.svg" alt="" className="ld-logo" />
         <h1>שעון נוכחות</h1>
         <p>רישום שעות עבודה, חישוב שכר ודוחות — לעובדים ולמנהלים. בחינם.</p>
+        {device !== 'android' && <small className="muted">גרסה {__APP_VERSION__}</small>}
       </header>
 
       {code && (
@@ -81,7 +82,12 @@ export function Landing({ onContinue }: { onContinue: () => void }) {
           <b>הוזמנת להצטרף לעסק</b>
           <span>קוד ההצטרפות שלך: <b dir="ltr">{code}</b></span>
           <button className="btn small-btn" onClick={copyCode}><Copy size={15} /> {copied ? 'הועתק' : 'העתקה'}</button>
-          {device === 'android' && <small>אחרי ההתקנה: הגדרות ← עסקים וצוות ← הצטרפות לעסק בקוד.</small>}
+          {device === 'android' && (
+            <>
+              <a className="btn small-btn primary" href={appInviteLink(code)}>כבר מותקן? פתיחה באפליקציה</a>
+              <small>אחרי התקנה: חוזרים להודעה ולוחצים שוב על הקישור — ההצטרפות תיפתח עם הקוד.</small>
+            </>
+          )}
         </div>
       )}
 
@@ -91,6 +97,7 @@ export function Landing({ onContinue }: { onContinue: () => void }) {
             <a className="btn primary ld-cta" href={APK_HREF} download="time-clock.apk" onClick={() => setDownloaded(true)}>
               <Download size={22} /> התקנה לאנדרואיד
             </a>
+            <small className="muted ld-version">גרסה {__APP_VERSION__} · קובץ APK</small>
             <ol className={`ld-steps ${downloaded ? 'on' : ''}`}>
               <li>לוחצים על הכפתור — הקובץ יורד לטלפון.</li>
               <li>פותחים את הקובץ מההתראה או מתיקיית ההורדות.</li>

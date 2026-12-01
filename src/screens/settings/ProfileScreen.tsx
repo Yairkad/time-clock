@@ -1,12 +1,14 @@
 import { clearScreenCache } from '../../data/useCached';
-import { Cloud, KeyRound, LogOut, RefreshCw, User } from 'lucide-react';
+import { Cloud, KeyRound, Landmark, LogOut, RefreshCw, User } from 'lucide-react';
+import type { BankDetails } from '../../domain/types';
+import { SwitchRow } from './EmployerScreen';
 import { useState } from 'react';
 import { Avatar } from '../../components/Avatar';
 import { Modal, useDialogs } from '../../components/Dialogs';
 import { Group, Row, SubHeader } from '../../components/SettingsList';
 import { SyncPanel } from '../../components/SyncPanel';
 import { useData, useSync } from '../../data/context';
-import { formatDate, toTimeStr } from '../../domain/calc';
+import { bankLine, formatDate, toTimeStr } from '../../domain/calc';
 
 export function ProfileScreen({ onBack }: { onBack: () => void }) {
   const { service } = useData();
@@ -14,6 +16,7 @@ export function ProfileScreen({ onBack }: { onBack: () => void }) {
   const { confirm, toast } = useDialogs();
   const [editName, setEditName] = useState(false);
   const [changePw, setChangePw] = useState(false);
+  const [editBank, setEditBank] = useState(false);
   const s = service.settings();
   const name = s.profileName || s.defaultEmployeeName;
   const signedIn = !!sync && status.state !== 'signed-out' && status.state !== 'disabled';
@@ -51,6 +54,12 @@ export function ProfileScreen({ onBack }: { onBack: () => void }) {
 
       <Group title="פרטים">
         <Row icon={User} title="שם מלא" sub={name ? `${name} · מופיע בדוחות` : 'מופיע בדוחות'} onClick={() => setEditName(true)} />
+        <Row
+          icon={Landmark}
+          title="פרטי חשבון להעברה"
+          sub={bankLine(s.bank) ? `${bankLine(s.bank)}${s.shareBank ? ' · משותף עם המעסיקים' : ''}` : 'יופיעו בדוחות ששולחים למעסיק'}
+          onClick={() => setEditBank(true)}
+        />
       </Group>
 
       {signedIn ? (
@@ -79,6 +88,7 @@ export function ProfileScreen({ onBack }: { onBack: () => void }) {
       )}
 
       {editName && <NameDialog onClose={() => setEditName(false)} />}
+      {editBank && <BankDialog onClose={() => setEditBank(false)} />}
       {changePw && <PasswordDialog onClose={() => setChangePw(false)} />}
     </div>
   );
@@ -146,6 +156,60 @@ function PasswordDialog({ onClose }: { onClose: () => void }) {
       </div>
       <div className="actions">
         <button className="btn primary" disabled={busy || !cur || !next} onClick={save}>{busy ? '…' : 'שמירה'}</button>
+        <button className="btn" onClick={onClose}>ביטול</button>
+      </div>
+    </Modal>
+  );
+}
+
+function BankDialog({ onClose }: { onClose: () => void }) {
+  const { service } = useData();
+  const { toast } = useDialogs();
+  const s = service.settings();
+  const managed = service.employers().some((e) => e.businessId);
+  const [b, setB] = useState<BankDetails>(s.bank ?? { holder: s.profileName });
+  const [share, setShare] = useState(s.shareBank ?? managed);
+  const set = (k: keyof BankDetails) => (e: React.ChangeEvent<HTMLInputElement>) => setB({ ...b, [k]: e.target.value });
+  const save = async () => {
+    const clean: BankDetails = Object.fromEntries(Object.entries(b).map(([k, v]) => [k, (v ?? '').trim()]).filter(([, v]) => v));
+    const empty = !clean.account && !clean.bank && !clean.branch;
+    await service.updateSettings({ bank: empty ? null : clean, shareBank: !empty && share });
+    toast(empty ? 'פרטי החשבון נמחקו' : 'נשמר');
+    onClose();
+  };
+  return (
+    <Modal title="פרטי חשבון להעברה" onClose={onClose}>
+      <div className="form">
+        <label>
+          שם בעל החשבון
+          <input value={b.holder ?? ''} onChange={set('holder')} />
+        </label>
+        <div className="row2">
+          <label>
+            בנק (מספר או שם)
+            <input value={b.bank ?? ''} onChange={set('bank')} placeholder="למשל: 12" />
+          </label>
+          <label>
+            סניף
+            <input inputMode="numeric" value={b.branch ?? ''} onChange={set('branch')} />
+          </label>
+        </div>
+        <label>
+          מספר חשבון
+          <input inputMode="numeric" dir="ltr" value={b.account ?? ''} onChange={set('account')} />
+        </label>
+        {managed && (
+          <SwitchRow
+            title="לשתף עם המעסיקים שלי"
+            sub="המנהל יראה את הפרטים בדוח השכר שהוא מפיק"
+            checked={share}
+            onChange={setShare}
+          />
+        )}
+        <span className="muted small-text">הפרטים יודפסו בדוחות שתפיק כשהשכר כלול בדוח. כדי למחוק — לרוקן את השדות ולשמור.</span>
+      </div>
+      <div className="actions">
+        <button className="btn primary" onClick={save}>שמירה</button>
         <button className="btn" onClick={onClose}>ביטול</button>
       </div>
     </Modal>

@@ -1,18 +1,20 @@
 import { FileSpreadsheet, FileText, Mail, MessageCircle, Sheet } from 'lucide-react';
 import { useState } from 'react';
 import { periodLabel } from '../domain/calc';
-import type { Employer, Period, Shift } from '../domain/types';
+import type { BankDetails, Employer, Period, Shift } from '../domain/types';
 import { buildPdfBlob, exportCsv, exportPdf, exportXlsx, fileBase, type ReportInput } from '../export/report';
-import { formatHM, formatMoney, totals } from '../domain/calc';
+import { formatHM, formatTotal, totals } from '../domain/calc';
 import { sendReport } from '../native/sendReport';
 import { Modal, useDialogs } from './Dialogs';
 import { useData } from '../data/context';
 
 /** Export the journal's current period as PDF / Excel / CSV. */
-export function ExportDialog({ employer, period, shifts, onClose, employeeName: nameOverride }: {
+export function ExportDialog({ employer, period, shifts, onClose, employeeName: nameOverride, bank }: {
   employer: Employer; period: Period; shifts: Shift[]; onClose: () => void;
   /** Manager exporting an employee's report: the employee's name. */
   employeeName?: string;
+  /** Manager export: the employee's shared bank details (own reports use mine). */
+  bank?: BankDetails | null;
 }) {
   const { toast } = useDialogs();
   const [includeWage, setIncludeWage] = useState(true);
@@ -21,7 +23,10 @@ export function ExportDialog({ employer, period, shifts, onClose, employeeName: 
   const closed = shifts.filter((s) => s.end !== null);
   const { service } = useData();
   const employeeName = nameOverride ?? service.employeeNameFor(employer);
-  const input: ReportInput = { employer, employeeName, period, shifts: closed, includeWage, detailed };
+  const input: ReportInput = {
+    employer, employeeName, period, shifts: closed, includeWage, detailed,
+    bank: nameOverride !== undefined ? bank : service.settings().bank,
+  };
 
   const run = async (kind: string, fn: () => unknown) => {
     setBusy(kind);
@@ -41,7 +46,7 @@ export function ExportDialog({ employer, period, shifts, onClose, employeeName: 
       const subject = `דוח שעות${employeeName ? ` — ${employeeName}` : ''} — ${periodLabel(period)}`;
       const text = [
         `דוח שעות ${periodLabel(period)}${employeeName ? ` — ${employeeName}` : ''}`,
-        `סה"כ ${formatHM(t.ms)} שעות · ${t.days} ימי עבודה${includeWage ? ` · ${formatMoney(t.wage)}` : ''}`,
+        `סה"כ ${formatHM(t.ms)} שעות · ${t.days} ימי עבודה${includeWage ? ` · ${formatTotal(t.wage)}` : ''}`,
         'הדוח המלא מצורף כ-PDF.',
       ].join('\n');
       const res = await sendReport({

@@ -22,7 +22,7 @@ import { Sidebar } from './components/Sidebar';
 import { useDesktop } from './useDesktop';
 import { Team } from './screens/Team';
 import { businessSetting } from './data/team';
-import { APK_URL, captureInvite } from './invite';
+import { APK_URL, captureInvite, captureInviteCode } from './invite';
 
 /** Full route, e.g. "settings/employer/<id>"; the first segment is the tab. */
 const fromHash = (): string => {
@@ -47,7 +47,10 @@ export function App() {
   const mode = resolveMode(preferred, modes);
   const nav = navItems(mode);
   const [onboarding] = useState(() => service.employers().length === 0 && !service.settings().onboarded);
-  const [showLanding, setShowLanding] = useState(() => onboardingAtLaunch(service) && !isNative() && !isStandalone() && !landingSeen());
+  // An invite link always shows the landing page in the browser (install / open in the app).
+  const [showLanding, setShowLanding] = useState(
+    () => !isNative() && !isStandalone() && ((onboardingAtLaunch(service) && !landingSeen()) || launchedFromInvite),
+  );
   const [route, setRoute] = useState<string>(fromHash);
   const tab = route.split(/[/?]/)[0];
   const employers = service.employers();
@@ -105,7 +108,25 @@ export function App() {
     });
   }, [team, ownedBusinessId, syncStatus.state]);
 
-  // Notification taps open a screen (e.g. the Team tab).
+  // Invite links opened in the installed app: timeclock://join/<code>.
+  useEffect(() => {
+    if (!isNative()) return;
+    const open = (url?: string) => {
+      const m = url?.match(/^timeclock:\/\/join\/([^/?#]+)/i);
+      if (!m || !captureInviteCode(decodeURIComponent(m[1]))) return;
+      if (modes.includes('personal')) choose('personal');
+      go('settings');
+      window.dispatchEvent(new Event('tc-invite'));
+    };
+    let sub: Promise<{ remove: () => Promise<void> }> | null = null;
+    void import('@capacitor/app').then(({ App: CapApp }) => {
+      void CapApp.getLaunchUrl().then((r) => open(r?.url));
+      sub = CapApp.addListener('appUrlOpen', (e) => open(e.url));
+    });
+    return () => void sub?.then((h) => h.remove());
+  }, []);
+
+    // Notification taps open a screen (e.g. the Team tab).
   useEffect(() => {
     if (!isNative()) return;
     const open = (r: string | null) => r && go(r);
