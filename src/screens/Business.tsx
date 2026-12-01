@@ -4,9 +4,9 @@ import { useDialogs } from '../components/Dialogs';
 import { PeriodPicker, usePeriod } from '../components/PeriodPicker';
 import { Group, Row } from '../components/SettingsList';
 import { useData, useNow, useTeam } from '../data/context';
-import type { Member, TeamShift } from '../data/team';
+import type { CorrectionRequest, Member, TeamShift } from '../data/team';
 import { useCached } from '../data/useCached';
-import { currentMonthPeriod, formatDate, formatHM, formatHMS, formatMoney, toTimeStr, weekdayHe } from '../domain/calc';
+import { currentMonthPeriod, durationMs, payBreakdown, periodLabel, formatDate, formatHM, formatHMS, formatMoney, toTimeStr, weekdayHe } from '../domain/calc';
 import type { Period } from '../domain/types';
 import { exportTeam } from '../export/report';
 import { ReviewDialog } from './TeamMember';
@@ -67,6 +67,19 @@ function usePending() {
   return r;
 }
 
+/** Open correction requests from employees (approved months). */
+export function useRequests() {
+  const team = useTeam();
+  const { service } = useData();
+  const b = service.settings().business;
+  const r = useCached(b && !b.suspended ? `biz:${b.id}:requests` : null, () => team!.correctionRequests(b!.id), [] as CorrectionRequest[]);
+  useLive(r.reload);
+  return r;
+}
+
+/** An open entry longer than this is probably a forgotten clock-out. */
+export const LONG_OPEN_MS = 10 * 3_600_000;
+
 /** Shown instead of business screens while the system admin has suspended the business. */
 export function SuspendedNote() {
   return (
@@ -105,18 +118,24 @@ export function BizToday({ go }: { go: (r: string) => void }) {
   const b = service.settings().business;
   const { data, loading } = useMonthTeam();
   const pending = usePending();
+  const requests = useRequests();
   const working = data.shifts.filter((s) => s.end === null);
   const now = useNow(1000, working.length > 0);
   if (!b) return null;
   if (b.suspended) return <div className="settings2"><h2>{b.name}</h2><SuspendedNote /></div>;
+  const longOpen = working.filter((s) => now - s.start > LONG_OPEN_MS);
 
   const byId = new Map(data.members.map((m) => [m.user_id, m]));
   const activeCount = data.members.filter((m) => m.status === 'active').length;
   const t0 = todayStart();
-  const dur = (s: TeamShift, from = 0) => Math.max(0, (s.end ?? now) - Math.max(s.start, from));
+  const brk = (s: TeamShift) => (s.breakMin ?? 0) * 60_000;
+  const dur = (s: TeamShift, from = 0) => Math.max(0, (s.end ?? now) - Math.max(s.start, from) - (s.start >= from ? brk(s) : 0));
   const todayMs = data.shifts.filter((s) => (s.end ?? now) > t0).reduce((a, s) => a + dur(s, t0), 0);
   const monthMs = data.shifts.reduce((a, s) => a + dur(s), 0);
-  const monthCost = data.shifts.reduce((a, s) => a + (dur(s) / 3_600_000) * s.rate, 0);
+  const monthCost =
+    payBreakdown(data.shifts.filter((s) => s.end !== null), b.payRules).total +
+    working.reduce((a, s) => a + (dur(s) / 3_600_000) * s.rate, 0);
+  const waiting = pending.data.length + requests.data.length;
 
   const decide = async (s: TeamShift, ok: boolean) => {
     if (!ok && !(await confirm({ title: 'דחיית השינוי', message: 'הרישום יחזור למצב הקודם (רישום חדש יימחק).', confirmText: 'דחייה', danger: true }))) return;
@@ -139,9 +158,23 @@ export function BizToday({ go }: { go: (r: string) => void }) {
         <div className="admin-tile"><small>בעבודה עכשיו</small><b>{working.length}</b><span>מתוך {activeCount}</span></div>
         <div className="admin-tile"><small>שעות היום</small><b>{formatHM(todayMs)}</b></div>
         <div className="admin-tile"><small>שעות החודש</small><b>{formatHM(monthMs)}</b><span>{formatMoney(monthCost)}</span></div>
-        <div className="admin-tile"><small>ממתינים לאישור</small><b className={pending.data.length ? 'warn-num' : ''}>{pending.data.length}</b></div>
+        <div className="admin-tile">
+          <small>ממתינים לטיפול</small><b className={waiting ? 'warn-num' : ''}>{waiting}</b>
+          {requests.data.length > 0 && <span>{requests.data.length} בקשות תיקון</span>}
+        </div>
       </div>
       {loading && <p className="muted center">טוען…</p>}
+      {longOpen.length > 0 && (
+        <div className="card warn-card">
+          <b>משמרות פתוחות יותר מ־10 שעות</b>
+          <p className="muted small-text">ייתכן שהעובד שכח לסיים. לחיצה פותחת את העובד, שם אפשר לסיים את המשמרת.</p>
+          {longOpen.map((s) => (
+            <button key={s.id} className="link" onClick={() => go(`team/${s.user_id}`)}>
+              {memberName(byId.get(s.user_id))} · פתוח {formatHM(now - s.start)}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="admin-cols">
         <Group title="בעבודה עכשיו">
           {!loading && working.length === 0 && <div className="sgroup-pad muted">אף אחד לא בעבודה כרגע.</div>}
@@ -153,7 +186,7 @@ export function BizToday({ go }: { go: (r: string) => void }) {
                 lead={<Avatar name={memberName(m)} size={34} />}
                 title={memberName(m)}
                 sub={[`מ־${toTimeStr(s.start)}`, m?.nickname].filter(Boolean).join(' · ')}
-                right={<span className="live-num">{formatHMS(now - s.start)}</span>}
+                right={<span className={`live-num ${now - s.start > LONG_OPEN_MS ? 'warn-num' : ''}`}>{formatHMS(now - s.start)}</span>}
                 onClick={() => go(`team/${s.user_id}`)}
                 chevron={false}
               />
@@ -190,6 +223,7 @@ export function BizApprovals() {
   const { toast, confirm } = useDialogs();
   const b = service.settings().business;
   const { data: list, loading, reload } = usePending();
+  const requests = useRequests();
   const { data: month } = useMonthTeam();
   const [review, setReview] = useState<TeamShift | null>(null);
   const [busy, setBusy] = useState(false);
@@ -211,9 +245,19 @@ export function BizApprovals() {
   };
   const approveAll = async () => {
     if (!(await confirm({ title: 'אישור הכל', message: `לאשר את כל ${list.length} השינויים?`, confirmText: 'אישור הכל' }))) return;
-    await run(async () => {
-      for (const s of list) await team!.approve(s.id);
-    }, 'כל השינויים אושרו');
+    await run(() => team!.approveMany(list.map((s) => s.id)), 'כל השינויים אושרו');
+  };
+  const resolve = async (id: number, unlock: boolean) => {
+    setBusy(true);
+    try {
+      await team!.resolveCorrection(id, unlock);
+      toast(unlock ? 'החודש נפתח לעריכה אצל העובד' : 'הבקשה סומנה כטופלה');
+      await requests.reload();
+    } catch (e) {
+      toast((e as Error).message, 'error');
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -222,6 +266,20 @@ export function BizApprovals() {
         <h2>אישורים{list.length ? ` · ${list.length}` : ''}</h2>
         {list.length > 1 && <button className="btn small-btn" disabled={busy} onClick={approveAll}>אישור הכל</button>}
       </div>
+      {requests.data.length > 0 && (
+        <Group title={`בקשות תיקון בחודש מאושר · ${requests.data.length}`}>
+          {requests.data.map((r) => (
+            <div key={r.id} className="sgroup-pad approval-req">
+              <b>{memberName(byId.get(r.user_id))} · {r.month.split('-').reverse().join('/')}</b>
+              <p>{r.message}</p>
+              <div className="actbar">
+                <button className="btn primary" disabled={busy} onClick={() => void resolve(r.id, true)}>פתיחת החודש לעריכה</button>
+                <button className="btn" disabled={busy} onClick={() => void resolve(r.id, false)}>טופל (תיקנתי בעצמי)</button>
+              </div>
+            </div>
+          ))}
+        </Group>
+      )}
       {loading && <p className="muted center">טוען…</p>}
       {!loading && list.length === 0 && <p className="muted center">אין שינויים שממתינים לאישור.</p>}
       {list.map((s) => (
@@ -270,6 +328,8 @@ interface ReportRow {
   wage: number;
   days: number;
   pending: number;
+  overtimeMs?: number;
+  extra?: number;
 }
 
 const isMonth = (p: Period) => p.from.slice(0, 7) === p.to.slice(0, 7) && p.from.endsWith('-01');
@@ -277,13 +337,13 @@ const isMonth = (p: Period) => p.from.slice(0, 7) === p.to.slice(0, 7) && p.from
 export function BizReports({ go }: { go: (r: string) => void }) {
   const { service } = useData();
   const team = useTeam();
-  const { toast } = useDialogs();
+  const { toast, confirm } = useDialogs();
   const b = service.settings().business;
   const [period, setPeriod] = usePeriod();
   const [includeWage, setIncludeWage] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
   const { data: month } = useMonthTeam();
-  const { data, loading } = useCached(
+  const { data, loading, reload } = useCached(
     b && !b.suspended ? `biz:${b.id}:report:${period.from}:${period.to}` : null,
     async () => {
       const [shifts, approved] = await Promise.all([
@@ -295,25 +355,43 @@ export function BizReports({ go }: { go: (r: string) => void }) {
     { shifts: [] as TeamShift[], approved: [] as string[] },
   );
 
+  const rules = b?.payRules;
   const rows = useMemo<ReportRow[]>(() => {
-    const out = new Map<string, ReportRow & { daySet: Set<string> }>();
-    for (const m of month.members) {
-      out.set(m.user_id, { user_id: m.user_id, name: memberName(m), nickname: m.nickname, ms: 0, wage: 0, days: 0, pending: 0, daySet: new Set() });
-    }
+    const out = new Map<string, ReportRow & { daySet: Set<string>; items: TeamShift[] }>();
+    const blank = (user_id: string, name: string, nickname: string) =>
+      ({ user_id, name, nickname, ms: 0, wage: 0, days: 0, pending: 0, daySet: new Set<string>(), items: [] as TeamShift[] });
+    for (const m of month.members) out.set(m.user_id, blank(m.user_id, memberName(m), m.nickname));
     for (const s of data.shifts) {
       if (s.end === null) continue;
-      const r = out.get(s.user_id) ?? { user_id: s.user_id, name: 'עובד', nickname: '', ms: 0, wage: 0, days: 0, pending: 0, daySet: new Set<string>() };
-      r.ms += s.end - s.start;
-      r.wage += ((s.end - s.start) / 3_600_000) * s.rate;
+      const r = out.get(s.user_id) ?? blank(s.user_id, 'עובד', '');
+      r.ms += durationMs(s);
+      r.items.push(s);
       r.daySet.add(new Date(s.start).toDateString());
       if (s.approval === 'pending') r.pending++;
       out.set(s.user_id, r);
     }
     return [...out.values()]
-      .map(({ daySet, ...r }) => ({ ...r, days: daySet.size }))
+      .map(({ daySet, items, ...r }) => {
+        const pay = payBreakdown(items, rules);
+        return { ...r, days: daySet.size, wage: pay.total, extra: pay.extra, overtimeMs: pay.overtimeMs };
+      })
       .filter((r) => r.ms > 0 || r.pending > 0)
       .sort((a, b2) => b2.ms - a.ms);
-  }, [data.shifts, month.members]);
+  }, [data.shifts, month.members, rules]);
+
+  // Cost by role (the manager's nickname for each employee).
+  const byRole = useMemo(() => {
+    const m = new Map<string, { ms: number; wage: number; n: number }>();
+    for (const r of rows) {
+      const k = r.nickname.trim() || 'ללא תפקיד';
+      const v = m.get(k) ?? { ms: 0, wage: 0, n: 0 };
+      v.ms += r.ms;
+      v.wage += r.wage;
+      v.n++;
+      m.set(k, v);
+    }
+    return [...m.entries()].sort((a, b2) => b2[1].wage - a[1].wage);
+  }, [rows]);
 
   if (!b) return null;
   if (b.suspended) return <div className="settings2"><h2>דוחות</h2><SuspendedNote /></div>;
@@ -321,6 +399,28 @@ export function BizReports({ go }: { go: (r: string) => void }) {
   const totalWage = rows.reduce((a, r) => a + r.wage, 0);
   const monthKey = isMonth(period) ? period.from.slice(0, 7) : null;
   const approvedSet = new Set(data.approved);
+  const activeIds = month.members.filter((m) => m.status === 'active').map((m) => m.user_id);
+  const unapproved = monthKey ? activeIds.filter((id) => !approvedSet.has(`${id}:${monthKey}`)) : [];
+  const blocked = unapproved.filter((id) => rows.find((r) => r.user_id === id)?.pending);
+
+  const approveMonth = async () => {
+    if (!monthKey) return;
+    const ids = unapproved.filter((id) => !blocked.includes(id));
+    if (!ids.length) return toast('יש לטפל קודם בשינויים שממתינים לאישור', 'error');
+    const ok = await confirm({
+      title: `אישור ${periodLabel(period)} לכולם`,
+      message: `החודש יינעל לעריכה אצל ${ids.length} עובדים.${blocked.length ? ` ${blocked.length} עובדים עם שינויים ממתינים לא ייכללו.` : ''}`,
+      confirmText: 'אישור החודש',
+    });
+    if (!ok) return;
+    try {
+      await team!.setMonthApprovals(b.id, ids, monthKey, true);
+      toast('החודש אושר');
+      await reload();
+    } catch (e) {
+      toast((e as Error).message, 'error');
+    }
+  };
 
   const run = async (format: 'pdf' | 'xlsx' | 'csv') => {
     setBusy(format);
@@ -354,12 +454,22 @@ export function BizReports({ go }: { go: (r: string) => void }) {
                 {r.pending > 0 && <span className="tag warn">{r.pending} ממתין</span>}
               </>
             }
-            sub={[r.nickname, `${r.days} ימים`, formatMoney(r.wage)].filter(Boolean).join(' · ')}
+            sub={[r.nickname, `${r.days} ימים`, formatMoney(r.wage), r.overtimeMs ? `${formatHM(r.overtimeMs)} נוספות` : ''].filter(Boolean).join(' · ')}
             right={<b className="num">{formatHM(r.ms)}</b>}
             onClick={() => go(`team/${r.user_id}`)}
           />
         ))}
       </Group>
+      {monthKey && unapproved.length > 0 && rows.length > 0 && (
+        <button className="btn wide" onClick={approveMonth}>אישור {periodLabel(period)} לכל העובדים ({unapproved.length - blocked.length})</button>
+      )}
+      {byRole.length > 1 && (
+        <Group title="עלות לפי תפקיד">
+          {byRole.map(([role, v]) => (
+            <Row key={role} title={role} sub={`${v.n} עובדים · ${formatHM(v.ms)} שעות`} right={<b className="num">{formatMoney(v.wage)}</b>} />
+          ))}
+        </Group>
+      )}
       <label className="check">
         <input type="checkbox" checked={includeWage} onChange={(e) => setIncludeWage(e.target.checked)} />
         כולל שכר בקובץ

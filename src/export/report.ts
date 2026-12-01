@@ -234,6 +234,9 @@ export interface TeamReportRow {
   ms: number;
   wage: number;
   pending: number;
+  /** With pay rules: overtime hours and the overtime / Shabbat part of the wage. */
+  overtimeMs?: number;
+  extra?: number;
 }
 
 export interface TeamReportInput {
@@ -245,13 +248,20 @@ export interface TeamReportInput {
 
 function teamTable(input: TeamReportInput): Table {
   const w = input.includeWage;
+  const ot = input.rows.some((r) => r.overtimeMs || r.extra);
   return {
     cols: [
       { title: 'עובד' }, { title: 'תפקיד' }, { title: 'ימי עבודה' }, { title: 'סה"כ שעות', kind: 'strong' },
-      { title: 'שעות עשרוניות', kind: 'decimal' }, ...(w ? [{ title: 'שכר', kind: 'money' } as Col] : []), { title: 'ממתינים לאישור' },
+      { title: 'שעות עשרוניות', kind: 'decimal' },
+      ...(ot ? [{ title: 'שעות נוספות' } as Col] : []),
+      ...(w && ot ? [{ title: 'תוספת נוספות/שבת', kind: 'money' } as Col] : []),
+      ...(w ? [{ title: 'שכר', kind: 'money' } as Col] : []), { title: 'ממתינים לאישור' },
     ],
     rows: input.rows.map((r) => [
-      r.name, r.nickname, r.days, formatHM(r.ms), Number(formatDecimalHours(r.ms)), ...(w ? [round2(r.wage)] : []), r.pending || '',
+      r.name, r.nickname, r.days, formatHM(r.ms), Number(formatDecimalHours(r.ms)),
+      ...(ot ? [r.overtimeMs ? formatHM(r.overtimeMs) : ''] : []),
+      ...(w && ot ? [round2(r.extra ?? 0)] : []),
+      ...(w ? [round2(r.wage)] : []), r.pending || '',
     ]),
     dayStart: input.rows.map(() => true),
   };

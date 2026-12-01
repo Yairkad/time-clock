@@ -589,3 +589,4 @@ input:disabled { opacity: .6; }
 .flag.brk { background: var(--seg-bg); color: var(--muted); }
 .form textarea { font-family: inherit; resize: vertical; }
 .member-actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
+.warn-card { border-inline-start: 4px solid #d97706; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }

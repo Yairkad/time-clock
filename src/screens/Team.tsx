@@ -40,7 +40,7 @@ function Employees({ go }: { go: (p: string) => void }) {
   if (b.suspended) return <div className="settings2"><h2>עובדים</h2><SuspendedNote /></div>;
 
   const monthMs = (uid: string) =>
-    data.shifts.filter((s) => s.user_id === uid).reduce((a, s) => a + ((s.end ?? now) - s.start), 0);
+    data.shifts.filter((s) => s.user_id === uid).reduce((a, s) => a + Math.max(0, (s.end ?? now) - s.start - (s.breakMin ?? 0) * 60_000), 0);
   const active = data.members.filter((m) => m.status === 'active');
   const left = data.members.filter((m) => m.status === 'left');
   const row = (m: Member) => {
