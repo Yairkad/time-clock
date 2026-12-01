@@ -6,6 +6,7 @@ import { Group, Row } from '../components/SettingsList';
 import { useData, useNow, useTeam } from '../data/context';
 import type { CorrectionRequest, Member, ShiftPlan, TeamShift } from '../data/team';
 import { planStatus } from './Schedule';
+import { EmployeeUpdates } from '../components/EmployeeUpdates';
 import { useCached } from '../data/useCached';
 import { currentMonthPeriod, toDateKey, durationMs, payBreakdown, periodLabel, formatDate, formatHM, formatHMS, formatMoney, toTimeStr, weekdayHe } from '../domain/calc';
 import type { Period } from '../domain/types';
@@ -168,6 +169,7 @@ export function BizToday({ go }: { go: (r: string) => void }) {
         </div>
       </div>
       {loading && <p className="muted center">טוען…</p>}
+      <EmployeeUpdates />
       {longOpen.length > 0 && (
         <div className="card warn-card">
           <b>משמרות פתוחות יותר מ־10 שעות</b>

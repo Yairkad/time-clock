@@ -442,8 +442,11 @@ export class TeamService {
 
   // ---- App config ----
 
+  /** Readable without signing in (e.g. the minimum version). */
   async config(key: string): Promise<string | null> {
-    const { data, error } = await this.db.from('app_config').select('value').eq('key', key).maybeSingle();
+    const client = this.sync.client;
+    if (!client) return null;
+    const { data, error } = await client.from('app_config').select('value').eq('key', key).maybeSingle();
     if (error) return null;
     return (data?.value as string | undefined) ?? null;
   }

@@ -7,6 +7,7 @@ import { useData, useSync, useTeam } from '../../data/context';
 import { currentRate, formatDate, formatMoney, hasPayRules } from '../../domain/calc';
 import type { PayRules } from '../../domain/types';
 import { PayRulesGroup } from './EmployerScreen';
+import { AdminSystemGroup } from './AdminSettings';
 import { useCached } from '../../data/useCached';
 import type { Announcement } from '../../data/team';
 import { Trash2 } from 'lucide-react';
@@ -207,6 +208,7 @@ function ManagementSettings({ go, mode, hasPersonal, onCreate }: { go: (p: strin
           {!b.suspended && <Row title="מחיקת העסק" danger onClick={remove} chevron={false} />}
         </Group>
       )}
+      {mode === 'admin' && <AdminSystemGroup />}
       {renaming && b && <RenameBusinessDialog id={b.id} initial={b.name} onClose={() => setRenaming(false)} />}
       {payOpen && b && <BusinessPayDialog onClose={() => setPayOpen(false)} />}
       {annOpen && b && <AnnouncementsDialog businessId={b.id} onClose={() => setAnnOpen(false)} />}

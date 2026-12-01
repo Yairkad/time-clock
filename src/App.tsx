@@ -6,7 +6,7 @@ import { applyPendingActions, clearLegacyNotification, scheduleLongShiftReminder
 import { SUPABASE_KEY, SUPABASE_URL } from './config';
 import { isNative } from './native/platform';
 import { UpdateDialog } from './components/UpdateDialog';
-import { checkForUpdate, type UpdateInfo } from './native/update';
+import { checkForUpdate, isNewer, type UpdateInfo } from './native/update';
 import { Home } from './screens/Home';
 import { Journal } from './screens/Journal';
 import { Settings } from './screens/Settings';
@@ -21,7 +21,7 @@ import { Sidebar } from './components/Sidebar';
 import { useDesktop } from './useDesktop';
 import { Team } from './screens/Team';
 import { businessSetting } from './data/team';
-import { captureInvite } from './invite';
+import { APK_URL, captureInvite } from './invite';
 
 /** Full route, e.g. "settings/employer/<id>"; the first segment is the tab. */
 const fromHash = (): string => {
@@ -224,11 +224,37 @@ export function App() {
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
 
+  // The admin can require a minimum version.
+  const [minVersion, setMinVersion] = useState<string | null>(() => localStorage.getItem('tc-min-version'));
+  useEffect(() => {
+    if (!team) return;
+    void team.config('min_version').then((v) => {
+      if (v === null) return;
+      localStorage.setItem('tc-min-version', v);
+      setMinVersion(v);
+    });
+  }, [team, syncStatus.state]);
+  const mustUpdate = !!minVersion && isNewer(minVersion, __APP_VERSION__);
+
   const go = (r: string) => {
     location.hash = r;
     setRoute(r);
     window.scrollTo(0, 0);
   };
+
+  if (mustUpdate) {
+    return (
+      <div className="app">
+        <div className="empty force-update">
+          <h2>נדרש עדכון</h2>
+          <p>הגרסה שמותקנת ({__APP_VERSION__}) ישנה מדי. יש לעדכן לגרסה {minVersion} ומעלה כדי להמשיך.</p>
+          <button className="btn primary" onClick={() => window.dispatchEvent(new Event('tc-check-update'))}>עדכון עכשיו</button>
+          {isNative() && <a className="link" href={APK_URL}>הורדה ידנית</a>}
+        </div>
+        {update && <UpdateDialog info={update} onClose={() => setUpdate(null)} />}
+      </div>
+    );
+  }
 
   // First run: no employers and onboarding not done. Stays on until onboarding finishes,
   // even after the first employer is created mid-flow.
