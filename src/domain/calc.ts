@@ -328,3 +328,21 @@ export function groupByDay(shifts: Shift[], order: 'asc' | 'desc' = 'asc', now =
 }
 
 export { MS_DAY, MS_HOUR };
+
+/** Sunday–Thursday days in [from, to] (inclusive date keys). */
+function workdaysBetween(fromMs: number, toMs: number): number {
+  let n = 0;
+  for (let d = new Date(fromMs); d.getTime() <= toMs; d.setDate(d.getDate() + 1)) if (d.getDay() <= 4) n++;
+  return n;
+}
+
+/** Expected month-end wage at the current pace (by Sunday–Thursday work days). */
+export function monthForecast(wageSoFar: number, now = Date.now()): number {
+  const d = new Date(now);
+  const first = new Date(d.getFullYear(), d.getMonth(), 1).getTime();
+  const last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getTime();
+  const today = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const elapsed = workdaysBetween(first, today);
+  if (!elapsed || !wageSoFar) return wageSoFar;
+  return (wageSoFar / elapsed) * workdaysBetween(first, last);
+}

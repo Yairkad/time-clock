@@ -78,11 +78,13 @@ function sheetRows(input: ReportInput): Cell[][] {
 }
 
 function summaryRows(input: ReportInput): (string | number)[][] {
-  const t = totals(input.shifts);
+  const t = totals(input.shifts, input.employer.payRules);
   return [
     ['ימי עבודה', t.days],
     ['סך שעות', formatHM(t.ms)],
     ['סך שעות עשרוניות', Number(formatDecimalHours(t.ms))],
+    ...(t.overtimeMs ? [['מתוכן שעות נוספות', formatHM(t.overtimeMs)]] : []),
+    ...(input.includeWage && t.extra ? [['תוספת שעות נוספות / שבת', Math.round(t.extra * 100) / 100]] : []),
     ...(input.includeWage ? [['סך לתשלום', Math.round(t.wage * 100) / 100]] : []),
   ];
 }
@@ -188,7 +190,7 @@ function buildDocPages(doc: PdfDoc): HTMLElement[] {
 }
 
 function buildPages(input: ReportInput): HTMLElement[] {
-  const t = totals(input.shifts);
+  const t = totals(input.shifts, input.employer.payRules);
   return buildDocPages({
     title: 'דוח שעות עבודה',
     meta: [['מעסיק', input.employer.name], ['עובד', input.employeeName], ['תקופה', periodLabel(input.period)]],
@@ -197,6 +199,8 @@ function buildPages(input: ReportInput): HTMLElement[] {
       { label: 'ימי עבודה', value: String(t.days) },
       { label: 'סך שעות', value: formatHM(t.ms) },
       { label: 'סך שעות עשרוניות', value: formatDecimalHours(t.ms) },
+      ...(t.overtimeMs ? [{ label: 'מתוכן שעות נוספות', value: formatHM(t.overtimeMs) }] : []),
+      ...(input.includeWage && t.extra ? [{ label: 'תוספת שעות נוספות / שבת', value: formatMoney(t.extra) }] : []),
       ...(input.includeWage ? [{ label: 'סך לתשלום', value: formatMoney(t.wage), total: true }] : []),
     ],
   });

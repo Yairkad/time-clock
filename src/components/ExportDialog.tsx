@@ -37,7 +37,7 @@ export function ExportDialog({ employer, period, shifts, onClose, employeeName: 
 
   const send = (target: 'email' | 'whatsapp') =>
     run(target, async () => {
-      const t = totals(closed);
+      const t = totals(closed, employer.payRules);
       const subject = `דוח שעות${employeeName ? ` — ${employeeName}` : ''} — ${periodLabel(period)}`;
       const text = [
         `דוח שעות ${periodLabel(period)}${employeeName ? ` — ${employeeName}` : ''}`,

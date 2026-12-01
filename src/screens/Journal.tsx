@@ -3,11 +3,11 @@ import { Fragment, useState } from 'react';
 import { ExportDialog } from '../components/ExportDialog';
 import { SwipeRow } from '../components/SwipeRow';
 import { useDesktop } from '../useDesktop';
-import { useDialogs } from '../components/Dialogs';
+import { Modal, useDialogs } from '../components/Dialogs';
 import { PeriodPicker, usePeriod } from '../components/PeriodPicker';
 import { ShiftForm } from '../components/ShiftForm';
 import { SummaryLine } from '../components/SummaryLine';
-import { useActiveEmployer, useData, useNow } from '../data/context';
+import { useActiveEmployer, useData, useNow, useTeam } from '../data/context';
 import {
   type Totals, currentRate, findOverlaps, formatDate, formatDecimalHours, formatHM, formatMoney, groupByDay, inPeriod, periodLabel, toDateKey, toTimeStr, totals, weekdayHe,
 } from '../domain/calc';
@@ -20,6 +20,7 @@ export function Journal() {
   const [form, setForm] = useState<{ shift?: Shift } | null>(null);
   const [exporting, setExporting] = useState(false);
   const [swiped, setSwiped] = useState<string | null>(null);
+  const [correction, setCorrection] = useState<Shift | null>(null);
   const desktop = useDesktop();
   const { confirm, toast } = useDialogs();
   const remove = async (s: Shift) => {
@@ -109,7 +110,7 @@ export function Journal() {
                           onOpen={() => (service.isLocked(s.employerId, s.start) ? setSwiped(null) : setSwiped(s.id))}
                           onClose={() => setSwiped(null)}
                           onTap={() =>
-                            service.isLocked(s.employerId, s.start) ? toast('החודש אושר ע״י המנהל — לא ניתן לשנות', 'error') : setForm({ shift: s })
+                            service.isLocked(s.employerId, s.start) ? setCorrection(s) : setForm({ shift: s })
                           }
                           actions={
                             <>
@@ -137,7 +138,11 @@ export function Journal() {
                             <span className="entry-flags">
                               {desktop && i === 0 && <b className="cell-total">{formatHM(day.totalMs)}</b>}
                               {s.approval === 'pending' && <span className="flag pending">ממתין לאישור</span>}
-                              {s.managerEdited && s.approval !== 'pending' && <span className="flag edited">תוקן ע״י המנהל</span>}
+                              {s.decision === 'rejected' && s.approval !== 'pending' && <span className="flag rejected">השינוי נדחה</span>}
+                              {s.managerEdited && s.approval !== 'pending' && s.decision !== 'rejected' && (
+                                <span className="flag edited">{s.decision === 'added' ? 'נוסף ע״י המנהל' : 'תוקן ע״י המנהל'}</span>
+                              )}
+                              {!!s.breakMin && <span className="flag brk">הפסקה {s.breakMin}ד׳</span>}
                               {service.isLocked(s.employerId, s.start) && <Lock size={13} className="flag-lock" aria-label="חודש מאושר" />}
                               {desktop && !service.isLocked(s.employerId, s.start) && (
                                 <span className="row-acts" onClick={(e) => e.stopPropagation()}>
@@ -158,7 +163,7 @@ export function Journal() {
           <tfoot>
             <tr>
               <td colSpan={4}>
-                <SummaryLine t={totals(shifts)} />
+                <SummaryLine t={totals(shifts, employer.payRules)} />
               </td>
             </tr>
           </tfoot>
@@ -168,10 +173,13 @@ export function Journal() {
         <p className="muted small-text">{desktop ? 'לחיצה על שורה לעריכה.' : 'לחיצה על שורה לעריכה · החלקה שמאלה לעריכה או מחיקה.'}</p>
       )}
       </div>
-      {desktop && <JournalSide t={totals(shifts)} rate={currentRate(employer)} label={periodLabel(period)} />}
+      {desktop && <JournalSide t={totals(shifts, employer.payRules)} rate={currentRate(employer)} label={periodLabel(period)} />}
       </div>
       {exporting && <ExportDialog employer={employer} period={period} shifts={shifts} onClose={() => setExporting(false)} />}
       {form && <ShiftForm employerId={employer.id} shift={form.shift} onClose={() => setForm(null)} />}
+      {correction && employer.businessId && (
+        <CorrectionDialog businessId={employer.businessId} shift={correction} onClose={() => setCorrection(null)} />
+      )}
     </div>
   );
 }
@@ -187,7 +195,48 @@ function JournalSide({ t, rate, label }: { t: Totals; rate: number; label: strin
       <div className="js-kv"><span>ימי עבודה</span><b>{t.days}</b></div>
       <div className="js-kv"><span>ממוצע ליום</span><b>{formatHM(avg)}</b></div>
       <div className="js-kv"><span>תעריף נוכחי</span><b>{formatMoney(rate)}</b></div>
+      {!!t.overtimeMs && <div className="js-kv"><span>שעות נוספות</span><b>{formatHM(t.overtimeMs)}</b></div>}
+      {!!t.extra && <div className="js-kv"><span>תוספת נוספות / שבת</span><b>{formatMoney(t.extra)}</b></div>}
       <div className="js-kv total"><span>לתשלום</span><b>{formatMoney(t.wage)}</b></div>
     </aside>
+  );
+}
+
+/** A locked (approved) month: ask the manager to fix an entry. */
+function CorrectionDialog({ businessId, shift, onClose }: { businessId: string; shift: Shift; onClose: () => void }) {
+  const team = useTeam();
+  const { toast } = useDialogs();
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false);
+  const month = toDateKey(shift.start).slice(0, 7);
+  const send = async () => {
+    if (!team) return toast('יש להתחבר לחשבון קודם', 'error');
+    if (!msg.trim()) return toast('יש לכתוב מה צריך לתקן', 'error');
+    setBusy(true);
+    try {
+      await team.requestCorrection(businessId, month, `${formatDate(shift.start)} ${toTimeStr(shift.start)}: ${msg.trim()}`);
+      toast('הבקשה נשלחה למנהל');
+      onClose();
+    } catch (e) {
+      toast((e as Error).message, 'error');
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal title="בקשת תיקון מהמנהל" onClose={onClose}>
+      <p className="muted small-text">
+        החודש אושר ע״י המנהל ונעול לעריכה. אפשר לבקש ממנו לתקן את הרישום מ־{formatDate(shift.start)} {toTimeStr(shift.start)}, או לפתוח את החודש לעריכה.
+      </p>
+      <div className="form">
+        <label>
+          מה צריך לתקן?
+          <textarea rows={3} value={msg} onChange={(e) => setMsg(e.target.value)} placeholder="למשל: יצאתי ב־17:00 ולא ב־16:00" autoFocus />
+        </label>
+      </div>
+      <div className="actions">
+        <button className="btn primary" disabled={busy} onClick={send}>{busy ? '…' : 'שליחה'}</button>
+        <button className="btn" onClick={onClose}>ביטול</button>
+      </div>
+    </Modal>
   );
 }
