@@ -35,18 +35,21 @@ const CURSOR_OVERLAP_MS = 10_000;
 type EmployerRow = {
   id: string; user_id?: string; name: string; employee_name: string; rates: Employer['rates'];
   contact_email?: string | null; contact_phone?: string | null; color?: string | null; business_id?: string | null; rates_locked?: boolean;
+  pay_rules?: Employer['payRules'];
   created_at: number; updated_at: number; deleted: boolean; server_updated_at?: string;
 };
 type ShiftRow = {
   id: string; user_id?: string; employer_id: string; start_ms: number; end_ms: number | null; rate: number;
   note: string | null; created_at: number; updated_at: number; deleted: boolean; server_updated_at?: string;
   approval?: 'approved' | 'pending'; manager_edited?: boolean;
+  break_min?: number; decision?: Shift['decision']; decision_at?: number | null;
 };
 
 const employerToRow = (e: Employer, userId: string): EmployerRow => ({
   id: e.id, user_id: userId, name: e.name, employee_name: e.employeeName, rates: e.rates,
   contact_email: e.contactEmail ?? null, contact_phone: e.contactPhone ?? null, color: e.color ?? null,
   business_id: e.businessId ?? null,
+  ...(e.payRules && !e.businessId ? { pay_rules: e.payRules } : {}),
   created_at: e.createdAt, updated_at: e.updatedAt, deleted: e.deleted,
 });
 const rowToEmployer = (r: EmployerRow): Employer => ({
@@ -54,17 +57,20 @@ const rowToEmployer = (r: EmployerRow): Employer => ({
   contactEmail: r.contact_email ?? undefined, contactPhone: r.contact_phone ?? undefined, color: r.color ?? undefined,
   businessId: r.business_id ?? undefined,
   ratesLocked: r.rates_locked ?? false,
+  payRules: r.pay_rules ?? undefined,
   createdAt: Number(r.created_at), updatedAt: Number(r.updated_at), deleted: r.deleted,
 });
 const shiftToRow = (s: Shift, userId: string): ShiftRow => ({
   id: s.id, user_id: userId, employer_id: s.employerId, start_ms: s.start, end_ms: s.end, rate: s.rate,
   note: s.note ?? null, created_at: s.createdAt, updated_at: s.updatedAt, deleted: s.deleted,
+  ...(s.breakMin ? { break_min: s.breakMin } : {}),
 });
 const rowToShift = (r: ShiftRow): Shift => ({
   id: r.id, employerId: r.employer_id, start: Number(r.start_ms), end: r.end_ms === null ? null : Number(r.end_ms),
   rate: Number(r.rate), note: r.note ?? undefined,
   createdAt: Number(r.created_at), updatedAt: Number(r.updated_at), deleted: r.deleted,
   approval: r.approval ?? 'approved', managerEdited: r.manager_edited ?? false,
+  breakMin: r.break_min ?? 0, decision: r.decision ?? null, decisionAt: r.decision_at == null ? null : Number(r.decision_at),
 });
 
 /** Keep whichever version was written last. */

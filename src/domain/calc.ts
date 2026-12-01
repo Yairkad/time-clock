@@ -1,4 +1,4 @@
-import type { Employer, Period, RateEntry, Shift } from './types';
+import type { Employer, PayRules, Period, RateEntry, Shift } from './types';
 
 const MS_MIN = 60_000;
 const MS_HOUR = 3_600_000;
@@ -84,8 +84,9 @@ export function splitAtMidnight(start: number, end: number): { start: number; en
   return parts;
 }
 
-export function durationMs(shift: Pick<Shift, 'start' | 'end'>, now = Date.now()): number {
-  return Math.max(0, (shift.end ?? now) - shift.start);
+/** Worked time: the interval minus the unpaid break. */
+export function durationMs(shift: Pick<Shift, 'start' | 'end'> & { breakMin?: number }, now = Date.now()): number {
+  return Math.max(0, (shift.end ?? now) - shift.start - (shift.breakMin ?? 0) * MS_MIN);
 }
 
 export function msToHours(ms: number): number {
@@ -120,7 +121,7 @@ export function formatHoursWords(ms: number): string {
   return `${h} שעות ו־${m} דקות`;
 }
 
-export function wage(shift: Pick<Shift, 'start' | 'end' | 'rate'>, now = Date.now()): number {
+export function wage(shift: Pick<Shift, 'start' | 'end' | 'rate'> & { breakMin?: number }, now = Date.now()): number {
   return msToHours(durationMs(shift, now)) * shift.rate;
 }
 
@@ -180,10 +181,66 @@ export interface Totals {
   days: number;
   ms: number;
   wage: number;
+  /** With pay rules: the overtime / Shabbat part of the wage, and overtime hours. */
+  extra?: number;
+  overtimeMs?: number;
 }
 
-/** Totals over closed shifts only. */
-export function totals(shifts: Shift[]): Totals {
+export const DEFAULT_PAY_RULES: Required<PayRules> = {
+  overtime: false, dayHours: 8.6, ot1Hours: 2, ot1: 1.25, ot2: 1.5, shabbat: false, shabbatRate: 1.5,
+};
+
+export const hasPayRules = (r?: PayRules | null) => !!r && (!!r.overtime || !!r.shabbat);
+
+type PayItem = { start: number; end: number | null; rate: number; breakMin?: number; deleted?: boolean };
+
+/**
+ * Pay for closed entries under the rules: per day (by start date) the first `dayHours` are regular,
+ * the next `ot1Hours` at `ot1`, the rest at `ot2`; Saturday adds (shabbatRate - 1) on top.
+ */
+export function payBreakdown(items: PayItem[], rules?: PayRules | null) {
+  const r = { ...DEFAULT_PAY_RULES, ...(rules ?? {}) };
+  const byDay = new Map<string, { ms: number; base: number }>();
+  for (const s of items) {
+    if (s.deleted || s.end === null) continue;
+    const key = toDateKey(s.start);
+    const ms = durationMs(s);
+    const d = byDay.get(key) ?? { ms: 0, base: 0 };
+    d.ms += ms;
+    d.base += msToHours(ms) * s.rate;
+    byDay.set(key, d);
+  }
+  let base = 0;
+  let total = 0;
+  let overtimeMs = 0;
+  let shabbatMs = 0;
+  for (const [key, d] of byDay) {
+    const h = msToHours(d.ms);
+    const avgRate = h ? d.base / h : 0;
+    const sat = r.shabbat && new Date(dayKeyToMs(key)).getDay() === 6;
+    const add = sat ? r.shabbatRate - 1 : 0;
+    if (sat) shabbatMs += d.ms;
+    base += d.base;
+    if (!r.overtime) {
+      total += d.base * (1 + add);
+      continue;
+    }
+    const reg = Math.min(h, r.dayHours);
+    const o1 = Math.min(Math.max(0, h - r.dayHours), r.ot1Hours);
+    const o2 = Math.max(0, h - r.dayHours - r.ot1Hours);
+    overtimeMs += (o1 + o2) * MS_HOUR;
+    total += avgRate * (reg * (1 + add) + o1 * (r.ot1 + add) + o2 * (r.ot2 + add));
+  }
+  return { base, extra: total - base, total, overtimeMs, shabbatMs };
+}
+
+const dayKeyToMs = (key: string) => {
+  const [y, m, d] = key.split('-').map(Number);
+  return new Date(y, m - 1, d).getTime();
+};
+
+/** Totals over closed shifts only; with pay rules, wage includes overtime / Shabbat. */
+export function totals(shifts: Shift[], rules?: PayRules | null): Totals {
   let ms = 0;
   let w = 0;
   let count = 0;
@@ -194,6 +251,10 @@ export function totals(shifts: Shift[]): Totals {
     days.add(toDateKey(s.start));
     ms += durationMs(s);
     w += wage(s);
+  }
+  if (hasPayRules(rules)) {
+    const p = payBreakdown(shifts, rules);
+    return { count, days: days.size, ms, wage: p.total, extra: p.extra, overtimeMs: p.overtimeMs };
   }
   return { count, days: days.size, ms, wage: w };
 }

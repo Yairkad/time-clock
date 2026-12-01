@@ -1,5 +1,5 @@
-import { combine, findOverlaps, rateOn, splitAtMidnight, toDateKey, uuid, withRate } from '../domain/calc';
-import type { BackupFile, Employer, Settings, Shift, Snapshot } from '../domain/types';
+import { combine, findOverlaps, rateOn, splitAtMidnight, toDateKey, totals, uuid, withRate } from '../domain/calc';
+import type { BackupFile, Employer, PayRules, Settings, Shift, Snapshot } from '../domain/types';
 import type { DataAdapter } from './adapter';
 
 export class ServiceError extends Error {}
@@ -84,7 +84,7 @@ export class TimeClockService {
 
   async updateEmployer(
     id: string,
-    input: { name: string; employeeName?: string; rate: number; rateFrom: string; color?: string; contactEmail?: string; contactPhone?: string },
+    input: { name: string; employeeName?: string; rate: number; rateFrom: string; color?: string; contactEmail?: string; contactPhone?: string; payRules?: PayRules | null },
   ) {
     const e = this.employer(id);
     if (!e) throw new ServiceError('המעסיק לא נמצא');
@@ -96,6 +96,8 @@ export class TimeClockService {
       color: input.color ?? e.color,
       contactEmail: input.contactEmail?.trim() || undefined,
       contactPhone: input.contactPhone?.trim() || undefined,
+      // A managed employer's pay rules come from the business.
+      payRules: e.businessId ? e.payRules : input.payRules === undefined ? e.payRules : input.payRules,
       rates,
       updatedAt: Date.now(),
     };
@@ -198,7 +200,7 @@ export class TimeClockService {
    * Builds the records for an interval, split at midnight: the first piece keeps
    * `base` (its id), the following days become new records.
    */
-  private splitRecord(base: Shift, start: number, end: number, note: string | undefined, now: number): Shift[] {
+  private splitRecord(base: Shift, start: number, end: number, note: string | undefined, now: number, breakMin = base.breakMin ?? 0): Shift[] {
     const parts = splitAtMidnight(start, end);
     if (parts.length === 0) parts.push({ start, end });
     return parts.map((p, i) => ({
@@ -208,6 +210,8 @@ export class TimeClockService {
       end: p.end,
       rate: this.suggestedRate(base.employerId, toDateKey(p.start)),
       note,
+      // The break belongs to the first day's part.
+      breakMin: i === 0 ? Math.min(breakMin, Math.floor((p.end - p.start) / 60_000)) : 0,
       updatedAt: now,
     }));
   }
@@ -224,7 +228,7 @@ export class TimeClockService {
     if (start > Date.now() + 60_000) throw new ServiceError('לא ניתן להזין רישום שמתחיל בעתיד');
   }
 
-  async addShift(input: { employerId: string; start: number; end: number; note?: string }) {
+  async addShift(input: { employerId: string; start: number; end: number; note?: string; breakMin?: number }) {
     const e = this.employer(input.employerId);
     if (!e) throw new ServiceError('יש לבחור מעסיק');
     this.validateInterval(input.start, input.end);
@@ -241,12 +245,12 @@ export class TimeClockService {
       rate: 0,
       note: undefined,
     };
-    const records = this.splitRecord(base, input.start, input.end, input.note?.trim() || undefined, now);
+    const records = this.splitRecord(base, input.start, input.end, input.note?.trim() || undefined, now, input.breakMin ?? 0);
     await this.adapter.putShifts(records);
     return records[0];
   }
 
-  async updateShift(id: string, patch: { start: number; end: number | null; note?: string }) {
+  async updateShift(id: string, patch: { start: number; end: number | null; note?: string; breakMin?: number }) {
     const shift = this.s.shifts.find((x) => x.id === id && !x.deleted);
     if (!shift) throw new ServiceError('הרישום לא נמצא');
     if (patch.end === null && shift.end !== null) throw new ServiceError('יש להזין שעת יציאה');
@@ -257,8 +261,8 @@ export class TimeClockService {
     const now = Date.now();
     await this.adapter.putShifts(
       patch.end === null
-        ? [{ ...shift, start: patch.start, end: null, rate: this.suggestedRate(shift.employerId, toDateKey(patch.start)), note, updatedAt: now }]
-        : this.splitRecord(shift, patch.start, patch.end, note, now),
+        ? [{ ...shift, start: patch.start, end: null, rate: this.suggestedRate(shift.employerId, toDateKey(patch.start)), note, breakMin: patch.breakMin ?? shift.breakMin, updatedAt: now }]
+        : this.splitRecord(shift, patch.start, patch.end, note, now, patch.breakMin ?? shift.breakMin ?? 0),
     );
   }
 
@@ -267,6 +271,24 @@ export class TimeClockService {
     if (!shift) return;
     this.assertUnlocked(shift.employerId, shift.start);
     await this.adapter.putShifts([{ ...shift, deleted: true, updatedAt: Date.now() }]);
+  }
+
+  /** Manager decisions on this user's entries not yet shown (newest first), including rejected new entries. */
+  unseenDecisions(): Shift[] {
+    const seen = this.settings().seenDecisionsAt ?? 0;
+    return this.s.shifts
+      .filter((x) => x.decision && x.decision !== 'approved' && (x.decisionAt ?? 0) > seen)
+      .sort((a, b) => (b.decisionAt ?? 0) - (a.decisionAt ?? 0));
+  }
+
+  async markDecisionsSeen() {
+    const last = Math.max(0, ...this.s.shifts.map((x) => x.decisionAt ?? 0));
+    await this.updateSettings({ seenDecisionsAt: last });
+  }
+
+  /** Totals for an employer's entries under its pay rules. */
+  totalsFor(employerId: string, shifts: Shift[]) {
+    return totals(shifts, this.employer(employerId)?.payRules);
   }
 
   /** Rate to suggest for a date when adding/editing. */

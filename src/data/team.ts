@@ -2,6 +2,7 @@ import type { RealtimeChannel } from '@supabase/supabase-js';
 import { createClient } from '@supabase/supabase-js';
 import { SUPABASE_KEY, SUPABASE_URL } from '../config';
 import { authMessage, toAuthEmail, type SyncAdapter } from './syncAdapter';
+import type { PayRules } from '../domain/types';
 
 export interface Business {
   id: string;
@@ -9,11 +10,43 @@ export interface Business {
   join_code: string;
   owner_id: string;
   suspended_at?: string | null;
+  pay_rules?: PayRules | null;
 }
 
 /** Settings shape of the owned business. */
 export const businessSetting = (b: Business | null) =>
-  b ? { id: b.id, name: b.name, code: b.join_code, ...(b.suspended_at ? { suspended: true } : {}) } : null;
+  b
+    ? { id: b.id, name: b.name, code: b.join_code, ...(b.suspended_at ? { suspended: true } : {}), ...(b.pay_rules ? { payRules: b.pay_rules } : {}) }
+    : null;
+
+export interface CorrectionRequest {
+  id: number;
+  business_id: string;
+  user_id: string;
+  month: string;
+  message: string;
+  status: 'open' | 'done';
+  created_at: string;
+}
+
+export interface Announcement {
+  id: number;
+  message: string;
+  created_at: string;
+  /** Business announcements: the business id; app announcements: 'all' | 'managers'. */
+  business_id?: string;
+  audience?: 'all' | 'managers';
+}
+
+export interface ShiftPlan {
+  id: string;
+  business_id: string;
+  user_id: string;
+  day: string;
+  start_time: string;
+  end_time: string;
+  note: string;
+}
 
 export interface Member {
   user_id: string;
@@ -35,11 +68,12 @@ export interface TeamShift {
   /** Previous values while a change is pending ({new:true} for a new entry). */
   pendingPrev?: { new?: boolean; start_ms?: number; end_ms?: number | null; deleted?: boolean } | null;
   note?: string;
+  breakMin?: number;
 }
 
 type ShiftRowT = {
   id: string; user_id: string; start_ms: number; end_ms: number | null; rate: number; deleted?: boolean;
-  approval?: 'approved' | 'pending'; manager_edited?: boolean; pending_prev?: TeamShift['pendingPrev']; note?: string | null;
+  approval?: 'approved' | 'pending'; manager_edited?: boolean; pending_prev?: TeamShift['pendingPrev']; note?: string | null; break_min?: number;
 };
 const toTeamShift = (r: ShiftRowT): TeamShift => ({
   id: r.id,
@@ -52,6 +86,7 @@ const toTeamShift = (r: ShiftRowT): TeamShift => ({
   managerEdited: r.manager_edited ?? false,
   pendingPrev: r.pending_prev ?? null,
   note: r.note ?? undefined,
+  breakMin: r.break_min ?? 0,
 });
 
 export interface BusinessRequest {
@@ -160,6 +195,8 @@ function teamError(e: { message?: string } | null): Error {
   if (m.includes('owner cannot join')) return new Error('זה העסק שלך — אין צורך להצטרף');
   if (m.includes('not signed in')) return new Error('יש להתחבר לחשבון קודם');
   if (m.includes('does not exist') || m.includes('could not find')) return new Error('תכונת העסקים עוד לא הופעלה בשרת (חסר SQL)');
+  if (m.includes('not a member')) return new Error('את/ה לא חבר/ה בעסק הזה');
+  if (m.includes('end before start')) return new Error('שעת היציאה חייבת להיות אחרי הכניסה');
   if (m.includes('fetch')) return new Error('אין חיבור לשרת');
   return new Error(e?.message || 'שגיאה');
 }
@@ -222,7 +259,7 @@ export class TeamService {
       this.db.from('business_members').select('user_id,display_name,nickname,status,joined_at').eq('business_id', businessId),
       this.db
         .from('shifts')
-        .select('id,user_id,start_ms,end_ms,rate,approval')
+        .select('*')
         .eq('business_id', businessId)
         .eq('deleted', false)
         .or(`start_ms.gte.${sinceMs},end_ms.is.null`)
@@ -241,7 +278,7 @@ export class TeamService {
   async memberShifts(businessId: string, userId: string, fromMs: number, toMs: number): Promise<TeamShift[]> {
     const { data, error } = await this.db
       .from('shifts')
-      .select('id,user_id,start_ms,end_ms,rate,deleted,approval,manager_edited,pending_prev,note')
+      .select('*')
       .eq('business_id', businessId)
       .eq('user_id', userId)
       .gte('start_ms', fromMs)
@@ -257,7 +294,7 @@ export class TeamService {
   async pendingShifts(businessId: string): Promise<TeamShift[]> {
     const { data, error } = await this.db
       .from('shifts')
-      .select('id,user_id,start_ms,end_ms,rate,deleted,approval,manager_edited,pending_prev,note')
+      .select('*')
       .eq('business_id', businessId)
       .eq('approval', 'pending')
       .order('start_ms', { ascending: true })
@@ -270,7 +307,7 @@ export class TeamService {
   async periodShifts(businessId: string, fromMs: number, toMs: number): Promise<TeamShift[]> {
     const { data, error } = await this.db
       .from('shifts')
-      .select('id,user_id,start_ms,end_ms,rate,approval')
+      .select('*')
       .eq('business_id', businessId)
       .eq('deleted', false)
       .gte('start_ms', fromMs)
@@ -299,8 +336,146 @@ export class TeamService {
     if (error) throw teamError(error);
   }
 
-  async editShift(id: string, start: number, end: number | null) {
-    const { error } = await this.db.rpc('manager_edit_shift', { p_id: id, p_start: start, p_end: end });
+  async editShift(id: string, start: number, end: number | null, breakMin?: number) {
+    const args: Record<string, unknown> = { p_id: id, p_start: start, p_end: end };
+    if (breakMin !== undefined) args.p_break = breakMin;
+    const { error } = await this.db.rpc('manager_edit_shift', args);
+    if (error) throw teamError(error);
+  }
+
+  async addMemberShift(businessId: string, userId: string, start: number, end: number, breakMin: number, note: string) {
+    const { error } = await this.db.rpc('manager_add_shift', {
+      p_business: businessId, p_user: userId, p_start: start, p_end: end, p_break: breakMin, p_note: note,
+    });
+    if (error) throw teamError(error);
+  }
+
+  async deleteMemberShift(id: string) {
+    const { error } = await this.db.rpc('manager_delete_shift', { p_id: id });
+    if (error) throw teamError(error);
+  }
+
+  /** Approves many changes in one call (falls back to one by one before SQL phase 10). */
+  async approveMany(ids: string[]) {
+    const { error } = await this.db.rpc('approve_shifts', { p_ids: ids });
+    if (!error) return;
+    if (!/could not find|does not exist/i.test(error.message)) throw teamError(error);
+    for (const id of ids) await this.approve(id);
+  }
+
+  async setMonthApprovals(businessId: string, userIds: string[], month: string, approved: boolean) {
+    const { error } = await this.db.rpc('set_month_approvals', { p_business: businessId, p_users: userIds, p_month: month, p_approved: approved });
+    if (error) throw teamError(error);
+  }
+
+  async removeMember(businessId: string, userId: string, keepHistory: boolean) {
+    const { error } = await this.db.rpc('remove_member', { p_business: businessId, p_user: userId, p_keep_history: keepHistory });
+    if (error) throw teamError(error);
+  }
+
+  async setPayRules(businessId: string, rules: PayRules | null) {
+    const { error } = await this.db.rpc('set_business_pay_rules', { p_business: businessId, p_rules: rules });
+    if (error) throw teamError(error);
+  }
+
+  // ---- Correction requests ----
+
+  async requestCorrection(businessId: string, month: string, message: string) {
+    const { error } = await this.db.rpc('request_correction', { p_business: businessId, p_month: month, p_message: message });
+    if (error) throw teamError(error);
+  }
+
+  async correctionRequests(businessId: string): Promise<CorrectionRequest[]> {
+    const { data, error } = await this.db
+      .from('correction_requests').select('*').eq('business_id', businessId).eq('status', 'open').order('created_at');
+    if (error) return [];
+    return (data ?? []) as CorrectionRequest[];
+  }
+
+  async myCorrectionRequests(): Promise<CorrectionRequest[]> {
+    const { data, error } = await this.db
+      .from('correction_requests').select('*').eq('user_id', this.sync.userId!).order('created_at', { ascending: false }).limit(50);
+    if (error) return [];
+    return (data ?? []) as CorrectionRequest[];
+  }
+
+  async resolveCorrection(id: number, unlock: boolean) {
+    const { error } = await this.db.rpc('resolve_correction', { p_id: id, p_unlock: unlock });
+    if (error) throw teamError(error);
+  }
+
+  // ---- Announcements ----
+
+  async businessAnnouncements(businessIds: string[]): Promise<Announcement[]> {
+    if (!businessIds.length) return [];
+    const { data, error } = await this.db
+      .from('business_announcements').select('*').in('business_id', businessIds).order('created_at', { ascending: false }).limit(30);
+    if (error) return [];
+    return (data ?? []) as Announcement[];
+  }
+
+  async postAnnouncement(businessId: string, message: string) {
+    const { error } = await this.db.from('business_announcements').insert({ business_id: businessId, message: message.trim() });
+    if (error) throw teamError(error);
+  }
+
+  async deleteAnnouncement(id: number) {
+    const { error } = await this.db.from('business_announcements').delete().eq('id', id);
+    if (error) throw teamError(error);
+  }
+
+  async appAnnouncements(): Promise<Announcement[]> {
+    const { data, error } = await this.db.from('app_announcements').select('*').order('created_at', { ascending: false }).limit(20);
+    if (error) return [];
+    return (data ?? []) as Announcement[];
+  }
+
+  async postAppAnnouncement(message: string, audience: 'all' | 'managers') {
+    const { error } = await this.db.from('app_announcements').insert({ message: message.trim(), audience });
+    if (error) throw teamError(error);
+  }
+
+  async deleteAppAnnouncement(id: number) {
+    const { error } = await this.db.from('app_announcements').delete().eq('id', id);
+    if (error) throw teamError(error);
+  }
+
+  // ---- App config ----
+
+  async config(key: string): Promise<string | null> {
+    const { data, error } = await this.db.from('app_config').select('value').eq('key', key).maybeSingle();
+    if (error) return null;
+    return (data?.value as string | undefined) ?? null;
+  }
+
+  async setConfig(key: string, value: string) {
+    const { error } = await this.db.from('app_config').upsert({ key, value });
+    if (error) throw teamError(error);
+  }
+
+  // ---- Work schedule ----
+
+  async plans(businessId: string, fromDay: string, toDay: string): Promise<ShiftPlan[]> {
+    const { data, error } = await this.db
+      .from('shift_plans').select('*').eq('business_id', businessId).gte('day', fromDay).lte('day', toDay).order('day').order('start_time');
+    if (error) throw teamError(error);
+    return (data ?? []) as ShiftPlan[];
+  }
+
+  async myPlans(fromDay: string, toDay: string): Promise<ShiftPlan[]> {
+    const { data, error } = await this.db
+      .from('shift_plans').select('*').eq('user_id', this.sync.userId!).gte('day', fromDay).lte('day', toDay).order('day').order('start_time');
+    if (error) return [];
+    return (data ?? []) as ShiftPlan[];
+  }
+
+  async savePlan(p: Omit<ShiftPlan, 'id'> & { id?: string }) {
+    const { error } = await this.db.from('shift_plans').upsert(p);
+    if (error) throw teamError(error);
+  }
+
+  async deletePlan(id: string) {
+    const { error } = await this.db.from('shift_plans').delete().eq('id', id);
     if (error) throw teamError(error);
   }
 
@@ -500,6 +675,7 @@ export class TeamService {
         .on('postgres_changes', { event: '*', schema: 'public', table: 'shifts', filter: `business_id=eq.${businessId}` }, fire)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'business_members', filter: `business_id=eq.${businessId}` }, fire)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'month_approvals', filter: `business_id=eq.${businessId}` }, fire)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'correction_requests', filter: `business_id=eq.${businessId}` }, fire)
         .subscribe();
       entry = { ch, listeners };
       this.channels.set(businessId, entry);
