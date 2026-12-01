@@ -312,3 +312,47 @@ export async function exportPdf(input: ReportInput) {
 export async function buildPdfBlob(input: ReportInput): Promise<Blob> {
   return renderPdf(buildPages(input));
 }
+
+export interface PayrollEntry {
+  start: number;
+  end: number;
+  breakMin?: number;
+  rate: number;
+}
+
+/** Payroll workbook: a summary sheet plus one sheet of entries per employee. */
+export async function exportPayroll(input: TeamReportInput & { entries: Record<string, PayrollEntry[]>; ids: string[] }) {
+  const XLSX = await import('xlsx');
+  const wb = XLSX.utils.book_new();
+  wb.Workbook = { Views: [{ RTL: true }] };
+  const table = teamTable({ ...input, includeWage: true });
+  const summary = XLSX.utils.aoa_to_sheet([
+    ['עסק', input.businessName], ['תקופה', periodLabel(input.period)], [],
+    table.cols.map((c) => c.title), ...table.rows,
+  ]);
+  summary['!cols'] = table.cols.map(() => ({ wch: 16 }));
+  XLSX.utils.book_append_sheet(wb, summary, 'סיכום');
+  const used = new Set<string>();
+  input.rows.forEach((r, i) => {
+    const list = [...(input.entries[input.ids[i]] ?? [])].sort((a, b) => a.start - b.start);
+    const rows = list.map((e) => {
+      const ms = Math.max(0, e.end - e.start - (e.breakMin ?? 0) * 60_000);
+      return [formatDate(e.start), weekdayHe(e.start), toTimeStr(e.start), toTimeStr(e.end), e.breakMin ?? 0, formatHM(ms), Number(formatDecimalHours(ms)), e.rate, round2((ms / 3_600_000) * e.rate)];
+    });
+    const ws = XLSX.utils.aoa_to_sheet([
+      ['עובד', r.name], ['תפקיד', r.nickname], [],
+      ['תאריך', 'יום', 'כניסה', 'יציאה', 'הפסקה (דק׳)', 'שעות', 'שעות עשרוניות', 'תעריף', 'שכר בסיס'],
+      ...rows, [],
+      ['סה"כ שעות', formatHM(r.ms)], ...(r.overtimeMs ? [['מתוכן נוספות', formatHM(r.overtimeMs)]] : []),
+      ...(r.extra ? [['תוספת נוספות/שבת', round2(r.extra)]] : []), ['סה"כ לתשלום', round2(r.wage)],
+    ]);
+    ws['!cols'] = Array.from({ length: 9 }, () => ({ wch: 13 }));
+    // Sheet names: max 31 chars, unique, no []:*?/\
+    let name = (r.name.replace(/[[\]:*?/\\]/g, '') || 'עובד').slice(0, 28);
+    while (used.has(name)) name = `${name.slice(0, 26)}_${used.size}`;
+    used.add(name);
+    XLSX.utils.book_append_sheet(wb, ws, name);
+  });
+  const out = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+  await download(new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `${teamBase(input)}_שכר.xlsx`);
+}

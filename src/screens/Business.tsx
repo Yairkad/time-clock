@@ -10,7 +10,7 @@ import { EmployeeUpdates } from '../components/EmployeeUpdates';
 import { useCached } from '../data/useCached';
 import { currentMonthPeriod, toDateKey, durationMs, payBreakdown, periodLabel, formatDate, formatHM, formatHMS, formatMoney, toTimeStr, weekdayHe } from '../domain/calc';
 import type { Period } from '../domain/types';
-import { exportTeam } from '../export/report';
+import { exportPayroll, exportTeam, type PayrollEntry } from '../export/report';
 import { ReviewDialog } from './TeamMember';
 
 const DAY = 86_400_000;
@@ -442,6 +442,19 @@ export function BizReports({ go }: { go: (r: string) => void }) {
     }
   };
 
+  const payroll = async () => {
+    setBusy('payroll');
+    try {
+      const entries: Record<string, TeamShift[]> = {};
+      for (const s of data.shifts) if (s.end !== null) (entries[s.user_id] ??= []).push(s);
+      await exportPayroll({ businessName: b.name, period, rows, includeWage: true, ids: rows.map((r) => r.user_id), entries: entries as Record<string, PayrollEntry[]> });
+    } catch (e) {
+      toast((e as Error).message, 'error');
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const run = async (format: 'pdf' | 'xlsx' | 'csv') => {
     setBusy(format);
     try {
@@ -498,6 +511,7 @@ export function BizReports({ go }: { go: (r: string) => void }) {
         <button className="btn primary" disabled={!!busy || !rows.length} onClick={() => run('pdf')}>{busy === 'pdf' ? 'מפיק…' : 'PDF'}</button>
         <button className="btn" disabled={!!busy || !rows.length} onClick={() => run('xlsx')}>{busy === 'xlsx' ? 'מפיק…' : 'Excel'}</button>
         <button className="btn" disabled={!!busy || !rows.length} onClick={() => run('csv')}>CSV</button>
+        <button className="btn" disabled={!!busy || !rows.length} onClick={payroll}>{busy === 'payroll' ? 'מפיק…' : 'קובץ לשכר (מפורט)'}</button>
       </div>
     </div>
   );
