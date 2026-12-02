@@ -1,5 +1,8 @@
 import { BarChart3, Briefcase, ChevronLeft, ChevronRight, Globe, Info, LogIn, Building2, Check, Clock, Copy, User, Download, MonitorDown, Share, SquarePlus, Users, Wallet } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+// Landing page font, bundled with the site (works offline, no request to Google).
+import '@fontsource/varela-round/hebrew-400.css';
+import '@fontsource/varela-round/latin-400.css';
 import { appInviteLink, peekInviteCode } from '../invite';
 
 /** The APK is published next to the web app (see .github/workflows/android.yml). */

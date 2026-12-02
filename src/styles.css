@@ -868,3 +868,5 @@ input.code-box:focus { outline: 2px solid var(--accent-2); border-color: transpa
   font: inherit; font-size: .74rem; font-weight: 700; line-height: 1.15; border: 0; border-inline-start: 1px solid #e2e8f0; background: none; color: #0f766e; cursor: pointer; }
 .l2-split-info:hover, .l2-split-info.on { background: #ecfdf5; }
 .l2-steps b { display: block; }
+/* Landing page font: Varela Round */
+.landing2, .landing2 button, .landing2 a, .landing2 input { font-family: 'Varela Round', system-ui, -apple-system, 'Segoe UI', Rubik, Arial, sans-serif; }
