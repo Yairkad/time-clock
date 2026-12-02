@@ -5,6 +5,7 @@ import { SyncPanel } from '../components/SyncPanel';
 import { useData, useSync, useTeam } from '../data/context';
 import { extractCode, peekInviteCode, takeInviteCode } from '../invite';
 import { CodeInput } from '../components/CodeInput';
+import { LoginScreen } from '../components/LoginScreen';
 import { suggestUsername } from '../data/username';
 
 type Role = 'self' | 'employee' | 'manager';
@@ -318,19 +319,19 @@ export function Onboarding() {
       )}
 
       {step === 'login' && (
-        <div className="ob-step">
-          <h2>התחברות</h2>
-          <p className="muted">הנתונים מהחשבון ייטענו למכשיר הזה.</p>
-          <div className="card"><SyncPanel /></div>
-          {signedIn && !hasEmployers && !service.settings().business ? (
-            <>
-              <p className="muted">מחובר — עוד אין נתונים בחשבון.</p>
-              <button className="btn primary wide" onClick={() => setStep('role')}>המשך להגדרה</button>
-            </>
-          ) : (
-            <button className="link" onClick={() => setStep('welcome')}>חזרה</button>
-          )}
-        </div>
+        <LoginScreen
+          onBack={() => setStep('welcome')}
+          after={
+            !hasEmployers && !service.settings().business ? (
+              <>
+                <p>מחובר — עוד אין נתונים בחשבון.</p>
+                <button className="lg-btn" onClick={() => setStep('role')}>המשך להגדרה</button>
+              </>
+            ) : (
+              <p>מחובר — טוען את הנתונים…</p>
+            )
+          }
+        />
       )}
     </div>
   );

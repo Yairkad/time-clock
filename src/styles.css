@@ -884,3 +884,43 @@ button, input, select, textarea { font-family: inherit; }
 .l2-final-ios { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: center; background: rgba(255, 255, 255, .15);
   border: 1px solid rgba(255, 255, 255, .3); border-radius: 12px; padding: 10px 14px; font-weight: 700; }
 @media (min-width: 800px) { .l2-final { margin-top: 64px; padding: 40px 20px; } }
+
+/* ---- Login screen (onboarding) ---- */
+.lg { position: fixed; inset: 0; z-index: 5; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; align-items: center; padding: 48px 20px 30px; box-sizing: border-box;
+  background: linear-gradient(165deg, #f0fdfa 0%, #f5f7ff 55%, #f3f0ff 100%); color: #1f2937; }
+/* the app's clock mark: ~75% of the width, on the left, a little cut off */
+.lg-mark { position: fixed; width: 75vw; max-width: 520px; left: -16vw; bottom: 2vh; transform: rotate(-14deg); opacity: .09; pointer-events: none; }
+.lg-top { position: relative; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.lg-top img { width: 72px; height: 72px; border-radius: 20px; background: #fff; padding: 8px; box-shadow: 0 10px 26px rgba(15, 118, 110, .16); }
+.lg-top h1 { margin: 10px 0 0; font-size: 1.8rem; color: #0f766e; }
+.lg-top p { margin: 0; color: #64748b; }
+.lg-card { position: relative; width: 100%; max-width: 380px; margin-top: 26px; background: rgba(255, 255, 255, .86); backdrop-filter: blur(6px);
+  border: 1px solid #e6edf3; border-radius: 24px; padding: 22px 18px; box-shadow: 0 14px 40px rgba(15, 23, 42, .08); box-sizing: border-box; }
+.lg-card form, .lg-done { display: flex; flex-direction: column; gap: 14px; }
+.lg-done p { margin: 0; text-align: center; color: #334155; }
+.lg-seg { display: grid; grid-template-columns: 1fr 1fr; background: #eef2f7; border-radius: 12px; padding: 4px; }
+.lg-seg button { border: 0; background: none; padding: 9px; border-radius: 9px; font: inherit; color: #64748b; cursor: pointer; }
+.lg-seg button.on { background: #fff; color: #0f766e; font-weight: 700; box-shadow: 0 1px 4px rgba(0, 0, 0, .08); }
+.lg-field { display: flex; align-items: center; gap: 10px; border: 1.5px solid #e2e8f0; border-radius: 14px; padding: 0 12px 0 14px; color: #94a3b8; background: #fff; }
+.lg-field:focus-within { border-color: #5eead4; color: #0f766e; }
+.lg-field input { flex: 1; min-width: 0; border: 0; background: none; padding: 14px 0; font: inherit; font-size: 1.05rem; color: #1f2937; outline: none; }
+.lg-eye { border: 0; background: none; color: #94a3b8; padding: 4px; display: grid; place-items: center; cursor: pointer; }
+.lg-btn { display: flex; align-items: center; justify-content: center; gap: 8px; border: 0; border-radius: 14px; padding: 15px; font: inherit; font-size: 1.1rem; font-weight: 700; color: #fff;
+  background: linear-gradient(135deg, #14b8a6, #0f766e); box-shadow: 0 8px 20px rgba(15, 118, 110, .22); margin-top: 4px; cursor: pointer; }
+.lg-btn:disabled { opacity: .7; }
+.lg-note { text-align: center; color: #94a3b8; }
+.lg-foot { position: relative; margin: 18px 0 0; color: #64748b; font-size: .9rem; }
+.lg-back { position: relative; margin-top: 6px; background: none; border: 0; color: #0f766e; text-decoration: underline; font: inherit; cursor: pointer; }
+@media (prefers-color-scheme: dark) {
+  .lg { background: linear-gradient(165deg, #0b1f22 0%, #0f172a 55%, #171433 100%); color: #e2e8f0; }
+  .lg-mark { opacity: .12; }
+  .lg-top h1 { color: #5eead4; }
+  .lg-top p, .lg-foot { color: #94a3b8; }
+  .lg-card { background: rgba(15, 23, 42, .82); border-color: #1e293b; }
+  .lg-done p { color: #cbd5e1; }
+  .lg-seg { background: #1e293b; }
+  .lg-seg button.on { background: #0f172a; color: #5eead4; }
+  .lg-field { background: #0f172a; border-color: #334155; }
+  .lg-field input { color: #e2e8f0; }
+  .lg-back { color: #5eead4; }
+}
