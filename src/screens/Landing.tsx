@@ -140,20 +140,24 @@ export function Landing({ onContinue }: { onContinue: () => void }) {
 
   // Only an invite highlights a card (the employee one).
   const highlight: Audience | null = code ? 'employee' : null;
-  // Phone: the plan cards are a carousel, starting in the middle so both sides peek.
+  // Phone: the plan cards are an endless carousel. The track is [last, ...cards, first]:
+  // landing on an edge copy jumps silently to the real card, so the arrows never stop.
+  const N = AUDIENCES.length;
+  const TRACK = [N - 1, ...AUDIENCES.map((_, i) => i), 0];
   const [plan, setPlan] = useState(1);
   const plansRef = useRef<HTMLDivElement>(null);
-  const goPlan = (i: number, smooth = true) => {
-    const card = plansRef.current?.children[Math.max(0, Math.min(AUDIENCES.length - 1, i))] as HTMLElement | undefined;
+  const posRef = useRef(2); // position in TRACK; 2 = the middle card
+  const centerOn = (pos: number, smooth: boolean) => {
     const box = plansRef.current;
+    const card = box?.children[pos] as HTMLElement | undefined;
     if (!card || !box) return;
     const delta = card.getBoundingClientRect().left + card.offsetWidth / 2 - (box.getBoundingClientRect().left + box.clientWidth / 2);
     box.scrollBy({ left: delta, behavior: smooth ? 'smooth' : 'auto' });
+    posRef.current = pos;
   };
-  const resizing = useRef(false);
-  const onPlansScroll = () => {
+  const nearestPos = () => {
     const box = plansRef.current;
-    if (!box || resizing.current) return;
+    if (!box) return posRef.current;
     const mid = box.getBoundingClientRect().left + box.clientWidth / 2;
     let best = 0;
     let dist = Infinity;
@@ -162,20 +166,41 @@ export function Landing({ onContinue }: { onContinue: () => void }) {
       const d = Math.abs(r.left + r.width / 2 - mid);
       if (d < dist) [dist, best] = [d, i];
     });
-    setPlan(best);
+    return best;
   };
-  const planRef = useRef(1);
-  planRef.current = plan;
+  /** From an edge copy to the same card in the real range, without animation. */
+  const unwrap = (pos: number) => {
+    if (pos === 0) centerOn(N, false);
+    else if (pos === N + 1) centerOn(1, false);
+    return pos === 0 ? N : pos === N + 1 ? 1 : pos;
+  };
+  const step = (dir: 1 | -1) => centerOn(unwrap(nearestPos()) + dir, true);
+  const goPlan = (i: number) => {
+    unwrap(nearestPos());
+    centerOn(i + 1, true);
+  };
+  const resizing = useRef(false);
+  const settle = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const onPlansScroll = () => {
+    if (resizing.current) return;
+    const pos = nearestPos();
+    posRef.current = pos;
+    setPlan(TRACK[pos]);
+    // When the scroll comes to rest on an edge copy, move to the real card.
+    if (settle.current) clearTimeout(settle.current);
+    settle.current = setTimeout(() => unwrap(nearestPos()), 140);
+  };
   useEffect(() => {
-    if (window.matchMedia('(max-width: 799px)').matches) goPlan(1, false);
+    // Opened from the app's settings: start at the top of the page.
+    window.scrollTo(0, 0);
+    if (window.matchMedia('(max-width: 799px)').matches) centerOn(2, false);
     // Rotating the phone (or any resize) keeps the current card centered.
     let t: ReturnType<typeof setTimeout> | null = null;
     const onResize = () => {
-      // Hold the current card while the layout changes, then center it again.
       resizing.current = true;
       if (t) clearTimeout(t);
       t = setTimeout(() => {
-        goPlan(planRef.current, false);
+        centerOn(posRef.current, false);
         requestAnimationFrame(() => requestAnimationFrame(() => (resizing.current = false)));
       }, 150);
     };
@@ -292,26 +317,30 @@ export function Landing({ onContinue }: { onContinue: () => void }) {
         <h2>בחרו איך אתם משתמשים</h2>
         <p className="l2-sub">כל האפשרויות כלולות — בחינם, בלי הגבלה</p>
         <div className="l2-carousel">
-        <button className="l2-arrow prev" aria-label="הכרטיס הקודם" disabled={plan === 0} onClick={() => goPlan(plan - 1)}>
+        <button className="l2-arrow prev" aria-label="הכרטיס הקודם" onClick={() => step(-1)}>
           <ChevronRight size={22} />
         </button>
-        <button className="l2-arrow next" aria-label="הכרטיס הבא" disabled={plan === AUDIENCES.length - 1} onClick={() => goPlan(plan + 1)}>
+        <button className="l2-arrow next" aria-label="הכרטיס הבא" onClick={() => step(1)}>
           <ChevronLeft size={22} />
         </button>
         <div className="l2-plans" ref={plansRef} onScroll={onPlansScroll}>
-          {AUDIENCES.map(({ id, Icon, label, lead, points }) => (
-            <div key={id} className={`l2-plan p-${id} ${id === highlight ? 'hot' : ''}`}>
-              {id === highlight && <span className="l2-badge">ההזמנה שלך</span>}
-              <span className="l2-picon"><Icon size={24} /></span>
-              <h3>{label}</h3>
-              <small className="l2-lead">{lead}</small>
-              <div className="l2-price">חינם</div>
-              <ul>
-                {points.map((p) => <li key={p}><Check size={16} className="l2-check" /> {p}</li>)}
-              </ul>
-              {startCta(id === 'manager' ? 'לפתוח עסק' : id === 'employee' ? 'להצטרף לעסק' : 'להתחיל לרשום', id === highlight ? 'grad' : 'outline')}
-            </div>
-          ))}
+          {TRACK.map((ai, pos) => {
+            const { id, Icon, label, lead, points } = AUDIENCES[ai];
+            const copy = pos === 0 || pos === N + 1;
+            return (
+              <div key={`${id}-${pos}`} className={`l2-plan p-${id} ${id === highlight ? 'hot' : ''} ${copy ? 'l2-copy' : ''}`} aria-hidden={copy || undefined}>
+                {id === highlight && <span className="l2-badge">ההזמנה שלך</span>}
+                <span className="l2-picon"><Icon size={24} /></span>
+                <h3>{label}</h3>
+                <small className="l2-lead">{lead}</small>
+                <div className="l2-price">חינם</div>
+                <ul>
+                  {points.map((p) => <li key={p}><Check size={16} className="l2-check" /> {p}</li>)}
+                </ul>
+                {startCta(id === 'manager' ? 'לפתוח עסק' : id === 'employee' ? 'להצטרף לעסק' : 'להתחיל לרשום', id === highlight ? 'grad' : 'outline')}
+              </div>
+            );
+          })}
         </div>
         </div>
         <div className="l2-dots">
@@ -338,8 +367,35 @@ export function Landing({ onContinue }: { onContinue: () => void }) {
         </div>
       </section>
 
+      <section className="l2-final reveal">
+        <h2>מוכנים להתחיל?</h2>
+        {device === 'android' && (
+          <>
+            <p>התקנה של דקה, ומתחילים לרשום שעות.</p>
+            <a className="l2-btn white big" href={APK_HREF} download="time-clock.apk" onClick={() => setHelp(true)}>
+              <Download size={22} /> התקנה לאנדרואיד
+            </a>
+          </>
+        )}
+        {device === 'ios' && (
+          <>
+            <p>מוסיפים למסך הבית מ־Safari, ומתחילים לרשום שעות:</p>
+            <span className="l2-final-ios">
+              שיתוף <Share size={16} /> ← "הוסף למסך הבית" <SquarePlus size={16} /> ← הוסף
+            </span>
+          </>
+        )}
+        {device === 'desktop' && (
+          <>
+            <p>פותחים, בוחרים איך משתמשים, ומתחילים לרשום שעות.</p>
+            <button className="l2-btn white big" onClick={installDesktop}>
+              <MonitorDown size={22} /> {canPrompt ? 'התקנה במחשב' : 'פתיחת האפליקציה'}
+            </button>
+          </>
+        )}
+      </section>
+
       <footer className="l2-footer">
-        <button className="l2-link dark" onClick={proceed}>{device === 'desktop' ? 'פתיחת האפליקציה בדפדפן' : 'המשך בדפדפן בלי להתקין'}</button>
         <small>שעון נוכחות · גרסה {__APP_VERSION__}</small>
       </footer>
     </div>
