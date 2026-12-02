@@ -864,6 +864,7 @@ input.code-box:focus { outline: 2px solid var(--accent-2); border-color: transpa
 .l2-split { display: flex; align-items: stretch; background: #fff; border-radius: 14px; box-shadow: 0 10px 30px rgba(0, 0, 0, .2); overflow: hidden; transition: transform .15s; }
 .l2-split:hover { transform: translateY(-2px); }
 .l2-split-main { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 16px 12px; color: #0f766e; font-weight: 800; font-size: 1.15rem; text-decoration: none; }
-.l2-split-info { flex: none; width: 56px; display: grid; place-items: center; border: 0; border-inline-start: 1px solid #e2e8f0; background: none; color: #0f766e; cursor: pointer; }
+.l2-split-info { flex: none; width: 92px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  font: inherit; font-size: .74rem; font-weight: 700; line-height: 1.15; border: 0; border-inline-start: 1px solid #e2e8f0; background: none; color: #0f766e; cursor: pointer; }
 .l2-split-info:hover, .l2-split-info.on { background: #ecfdf5; }
 .l2-steps b { display: block; }

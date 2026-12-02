@@ -203,7 +203,8 @@ export function Landing({ onContinue }: { onContinue: () => void }) {
                       <Download size={22} /> התקנה לאנדרואיד
                     </a>
                     <button className={`l2-split-info ${help ? 'on' : ''}`} aria-label="איך מתקינים?" aria-expanded={help} onClick={() => setHelp((h) => !h)}>
-                      <Info size={21} />
+                      <Info size={19} />
+                      <span>עזרה<br />בהתקנה</span>
                     </button>
                   </div>
                   <small className="l2-ver">גרסה {__APP_VERSION__} · קובץ APK · מתעדכן לבד</small>
