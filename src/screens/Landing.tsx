@@ -1,5 +1,5 @@
-import { BarChart3, Briefcase, Building2, Check, Clock, Copy, User, Download, MonitorDown, Share, SquarePlus, Users, Wallet } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { BarChart3, Briefcase, ChevronLeft, ChevronRight, Building2, Check, Clock, Copy, User, Download, MonitorDown, Share, SquarePlus, Users, Wallet } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { appInviteLink, peekInviteCode } from '../invite';
 
 /** The APK is published next to the web app (see .github/workflows/android.yml). */
@@ -135,7 +135,33 @@ export function Landing({ onContinue }: { onContinue: () => void }) {
 
   // Only an invite highlights a card (the employee one).
   const highlight: Audience | null = code ? 'employee' : null;
-  const [plan, setPlan] = useState(0);
+  // Phone: the plan cards are a carousel, starting in the middle so both sides peek.
+  const [plan, setPlan] = useState(1);
+  const plansRef = useRef<HTMLDivElement>(null);
+  const goPlan = (i: number, smooth = true) => {
+    const card = plansRef.current?.children[Math.max(0, Math.min(AUDIENCES.length - 1, i))] as HTMLElement | undefined;
+    const box = plansRef.current;
+    if (!card || !box) return;
+    const delta = card.getBoundingClientRect().left + card.offsetWidth / 2 - (box.getBoundingClientRect().left + box.clientWidth / 2);
+    box.scrollBy({ left: delta, behavior: smooth ? 'smooth' : 'auto' });
+  };
+  const onPlansScroll = () => {
+    const box = plansRef.current;
+    if (!box) return;
+    const mid = box.getBoundingClientRect().left + box.clientWidth / 2;
+    let best = 0;
+    let dist = Infinity;
+    Array.from(box.children).forEach((c, i) => {
+      const r = (c as HTMLElement).getBoundingClientRect();
+      const d = Math.abs(r.left + r.width / 2 - mid);
+      if (d < dist) [dist, best] = [d, i];
+    });
+    setPlan(best);
+  };
+  useEffect(() => {
+    if (window.matchMedia('(max-width: 799px)').matches) goPlan(1, false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const startCta = (label: string, cls = '') =>
     device === 'android' ? (
       <a className={`l2-btn ${cls}`} href={APK_HREF} download="time-clock.apk" onClick={() => setDownloaded(true)}>{label}</a>
@@ -231,13 +257,14 @@ export function Landing({ onContinue }: { onContinue: () => void }) {
       <section className="l2-wrap l2-section reveal">
         <h2>בחרו איך אתם משתמשים</h2>
         <p className="l2-sub">כל האפשרויות כלולות — בחינם, בלי הגבלה</p>
-        <div
-          className="l2-plans"
-          onScroll={(e) => {
-            const el = e.currentTarget;
-            setPlan(Math.round(Math.abs(el.scrollLeft) / (el.scrollWidth / AUDIENCES.length)));
-          }}
-        >
+        <div className="l2-carousel">
+        <button className="l2-arrow prev" aria-label="הכרטיס הקודם" disabled={plan === 0} onClick={() => goPlan(plan - 1)}>
+          <ChevronRight size={22} />
+        </button>
+        <button className="l2-arrow next" aria-label="הכרטיס הבא" disabled={plan === AUDIENCES.length - 1} onClick={() => goPlan(plan + 1)}>
+          <ChevronLeft size={22} />
+        </button>
+        <div className="l2-plans" ref={plansRef} onScroll={onPlansScroll}>
           {AUDIENCES.map(({ id, Icon, label, lead, points }) => (
             <div key={id} className={`l2-plan p-${id} ${id === highlight ? 'hot' : ''}`}>
               {id === highlight && <span className="l2-badge">ההזמנה שלך</span>}
@@ -252,8 +279,9 @@ export function Landing({ onContinue }: { onContinue: () => void }) {
             </div>
           ))}
         </div>
-        <div className="l2-dots" aria-hidden="true">
-          {AUDIENCES.map((a, i) => <span key={a.id} className={i === plan ? 'on' : ''} />)}
+        </div>
+        <div className="l2-dots">
+          {AUDIENCES.map((a, i) => <button key={a.id} aria-label={a.label} className={i === plan ? 'on' : ''} onClick={() => goPlan(i)} />)}
         </div>
       </section>
 

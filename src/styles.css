@@ -827,7 +827,7 @@ input.code-box:focus { outline: 2px solid var(--accent-2); border-color: transpa
 }
 
 /* Landing v2 — phone: shorter page */
-.l2-dots { display: none; }
+.l2-dots, .l2-arrow { display: none; }
 @media (max-width: 799px) {
   .l2-hero { padding: 26px 0 44px; }
   .l2-hero h1 { font-size: 2rem; }
@@ -837,14 +837,23 @@ input.code-box:focus { outline: 2px solid var(--accent-2); border-color: transpa
   .l2-feature small { display: none; }
   .l2-ficon { width: 34px; height: 34px; flex-shrink: 0; }
   .l2-section { padding-top: 30px; }
-  /* plan cards: swipe sideways, one at a time */
-  .l2-plans { grid-auto-flow: column; grid-auto-columns: 86%; overflow-x: auto; scroll-snap-type: x mandatory; gap: 12px;
-    padding: 6px 4px 10px; margin: 0 -4px; scrollbar-width: none; }
+  /* plan cards: a carousel — the current card in the middle, the neighbours peek (faded) on both sides */
+  .l2-carousel { position: relative; margin: 0 -20px; }
+  .l2-plans { grid-auto-flow: column; grid-auto-columns: 76%; overflow-x: auto; scroll-snap-type: x mandatory; gap: 12px;
+    padding: 6px 12% 12px; scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 13%, #000 87%, transparent 100%);
+    mask-image: linear-gradient(90deg, transparent 0, #000 13%, #000 87%, transparent 100%); }
   .l2-plans::-webkit-scrollbar { display: none; }
   .l2-plan { scroll-snap-align: center; }
+  .l2-plan:hover { transform: none; }
+  .l2-arrow { position: absolute; top: 46%; z-index: 2; width: 40px; height: 40px; border-radius: 50%; border: 0; display: grid; place-items: center;
+    background: var(--card); color: var(--accent-fg); box-shadow: 0 4px 14px rgba(15, 23, 42, .22); cursor: pointer; transition: opacity .2s; }
+  .l2-arrow.prev { inset-inline-start: 6px; }
+  .l2-arrow.next { inset-inline-end: 6px; }
+  .l2-arrow:disabled { opacity: 0; pointer-events: none; }
   .l2-dots { display: flex; justify-content: center; gap: 6px; }
-  .l2-dots span { width: 7px; height: 7px; border-radius: 99px; background: var(--border); transition: width .2s, background .2s; }
-  .l2-dots span.on { width: 20px; background: var(--accent-fg); }
+  .l2-dots button { width: 8px; height: 8px; padding: 0; border: 0; border-radius: 99px; background: var(--border); cursor: pointer; transition: width .2s, background .2s; }
+  .l2-dots button.on { width: 22px; background: var(--accent-fg); }
   .l2-how li { padding: 10px 12px; }
   .l2-footer { padding: 26px 20px 24px; }
 }
