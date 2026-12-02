@@ -1,7 +1,10 @@
+import { Clock3, Copy, Megaphone, RefreshCw, Send } from 'lucide-react';
+import { useState } from 'react';
 import { Avatar } from '../components/Avatar';
+import { AnnouncementsDialog, BusinessPayDialog } from './settings/SettingsHome';
 import { useDialogs } from '../components/Dialogs';
 import { Group, Row } from '../components/SettingsList';
-import { useData, useNow } from '../data/context';
+import { useData, useNow, useTeam } from '../data/context';
 import type { Member, TeamShift } from '../data/team';
 import { formatHM, formatHMS, toTimeStr } from '../domain/calc';
 import { memberName, SuspendedNote, useMonthTeam } from './Business';
@@ -30,7 +33,9 @@ export async function shareInvite(name: string, code: string, toast: (m: string)
 
 function Employees({ go }: { go: (p: string) => void }) {
   const { service } = useData();
-  const { toast } = useDialogs();
+  const team = useTeam();
+  const { toast, confirm } = useDialogs();
+  const [dialog, setDialog] = useState<'ann' | 'pay' | null>(null);
   const b = service.settings().business;
   const { data, loading, error } = useMonthTeam();
   const live = new Map<string, TeamShift>();
@@ -43,6 +48,24 @@ function Employees({ go }: { go: (p: string) => void }) {
     data.shifts.filter((s) => s.user_id === uid).reduce((a, s) => a + Math.max(0, (s.end ?? now) - s.start - (s.breakMin ?? 0) * 60_000), 0);
   const active = data.members.filter((m) => m.status === 'active');
   const left = data.members.filter((m) => m.status === 'left');
+  const copyCode = () => void navigator.clipboard?.writeText(b.code).then(() => toast('הקוד הועתק'));
+  const newCode = async () => {
+    if (!team) return;
+    const ok = await confirm({
+      title: 'יצירת קוד הצטרפות חדש',
+      message: `הקוד ${b.code} יפסיק לעבוד מיד. עובדים שכבר הצטרפו נשארים — רק מצטרפים חדשים יצטרכו את הקוד החדש.`,
+      confirmText: 'יצירת קוד חדש',
+    });
+    if (!ok) return;
+    try {
+      const code = await team.regenerateCode(b.id);
+      await service.updateSettings({ business: { ...b, code } });
+      toast(`הקוד החדש: ${code}`);
+    } catch (e) {
+      toast((e as Error).message, 'error');
+    }
+  };
+
   const row = (m: Member) => {
     const s = live.get(m.user_id);
     return (
@@ -61,13 +84,32 @@ function Employees({ go }: { go: (p: string) => void }) {
     <div className="settings2 biz">
       <div className="page-head">
         <h2>עובדים · {active.length}</h2>
-        <button className="btn small-btn primary" onClick={() => void shareInvite(b.name, b.code, toast)}>הזמנת עובד</button>
       </div>
+
+      <div className="card invite-card">
+        <b>צירוף עובדים</b>
+        <div className="invite-code-row">
+          <span className="muted small-text">קוד ההצטרפות של העסק</span>
+          <button className="invite-code" dir="ltr" onClick={copyCode} aria-label="העתקת הקוד">{b.code}</button>
+          <button className="icon-btn" aria-label="העתקה" onClick={copyCode}><Copy size={18} /></button>
+        </div>
+        <div className="invite-actions">
+          <button className="btn primary" onClick={() => void shareInvite(b.name, b.code, toast)}><Send size={17} /> הזמנת עובד בווצאפ</button>
+          <button className="btn" onClick={newCode}><RefreshCw size={16} /> קוד חדש</button>
+        </div>
+      </div>
+
+      <div className="tool-buttons">
+        <button className="btn" onClick={() => setDialog('ann')}><Megaphone size={17} /> הודעה לצוות</button>
+        <button className="btn" onClick={() => setDialog('pay')}><Clock3 size={17} /> נוספות ושבת</button>
+      </div>
+      {dialog === 'ann' && <AnnouncementsDialog businessId={b.id} onClose={() => setDialog(null)} />}
+      {dialog === 'pay' && <BusinessPayDialog onClose={() => setDialog(null)} />}
       {error && !data.members.length && <p className="warn">{error}</p>}
       {loading && <p className="muted center">טוען…</p>}
       {!loading && active.length === 0 && (
         <p className="muted center">
-          עדיין אין עובדים. שלח להם את קוד ההצטרפות <b dir="ltr">{b.code}</b>.
+          עדיין אין עובדים. לוחצים "הזמנת עובד בווצאפ" ושולחים להם את ההזמנה.
         </p>
       )}
       {active.length > 0 && <Group>{active.map(row)}</Group>}

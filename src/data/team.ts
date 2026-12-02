@@ -34,9 +34,19 @@ export interface Announcement {
   id: number;
   message: string;
   created_at: string;
-  /** Business announcements: the business id; app announcements: 'all' | 'managers'. */
-  business_id?: string;
-  audience?: 'all' | 'managers';
+  /** Business announcements: the business id; app announcements: who receives them. */
+  business_id?: string | null;
+  audience?: AppAudience;
+  include_owner?: boolean;
+  user_ids?: string[] | null;
+}
+
+export type AppAudience = 'all' | 'managers' | 'business' | 'users';
+export interface AppTarget {
+  audience: AppAudience;
+  businessId?: string;
+  includeOwner?: boolean;
+  userIds?: string[];
 }
 
 export interface ShiftPlan {
@@ -469,8 +479,11 @@ export class TeamService {
     return (data ?? []) as Announcement[];
   }
 
-  async postAppAnnouncement(message: string, audience: 'all' | 'managers') {
-    const { error } = await this.db.from('app_announcements').insert({ message: message.trim(), audience });
+  async postAppAnnouncement(message: string, t: AppTarget) {
+    const row: Record<string, unknown> = { message: message.trim(), audience: t.audience };
+    if (t.audience === 'business') Object.assign(row, { business_id: t.businessId, include_owner: !!t.includeOwner });
+    if (t.audience === 'users') row.user_ids = t.userIds ?? [];
+    const { error } = await this.db.from('app_announcements').insert(row);
     if (error) throw teamError(error);
   }
 
