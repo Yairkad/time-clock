@@ -660,3 +660,14 @@ input.code-box:focus { outline: 2px solid var(--accent-2); border-color: transpa
 .greet { font-size: 1.2rem; font-weight: 800; text-align: center; margin: 0 0 6px; }
 .cheer { text-align: center; color: var(--accent-fg); font-weight: 600; margin-top: 10px; font-size: .98rem; min-height: 1.4em; animation: cheer-in .6s ease; }
 @keyframes cheer-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.tool-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0; }
+.tool-buttons .btn, .sys-chip { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.sys-row { display: flex; gap: 8px; flex-wrap: wrap; margin: 4px 0 10px; }
+.sys-chip { border: 1px solid var(--border); background: var(--card); color: var(--text); border-radius: 99px; padding: 6px 12px; font: inherit; font-size: .85rem; cursor: pointer; }
+.user-pick { max-height: 180px; overflow-y: auto; }
+.invite-card { display: flex; flex-direction: column; gap: 10px; }
+.invite-code-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.invite-code { font-size: 1.6rem; font-weight: 800; letter-spacing: .08em; color: var(--accent-fg); margin-inline-start: auto; }
+.invite-actions { display: grid; grid-template-columns: 1.6fr 1fr; gap: 8px; }
+.invite-actions .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.invite-code { background: none; border: 0; padding: 0; cursor: pointer; font-family: inherit; }

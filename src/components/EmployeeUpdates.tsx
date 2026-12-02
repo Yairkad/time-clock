@@ -54,7 +54,7 @@ export function EmployeeUpdates() {
         <div className="update-row" key={a.key}>
           <Megaphone size={18} className="update-icon" />
           <div>
-            <b>{a.business_id ? bizName(a.business_id) : 'הודעת מערכת'}</b>
+            <b>{a.key.startsWith('b:') ? bizName(a.business_id ?? undefined) : 'הודעת מערכת'}</b>
             <p>{a.message}</p>
             <small className="muted">{formatDate(Date.parse(a.created_at))}</small>
           </div>

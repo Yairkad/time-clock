@@ -3,6 +3,7 @@ import { BarChart } from '../components/BarChart';
 import { Modal, useDialogs } from '../components/Dialogs';
 import { Group, Row, SubHeader } from '../components/SettingsList';
 import { useSync, useTeam } from '../data/context';
+import { AdminUsersTools } from './settings/AdminSettings';
 import type { AdminBusiness, AdminMember, AdminStats, AdminUser, AuditEntry, BusinessRequest, UserEmployer } from '../data/team';
 import { useCached } from '../data/useCached';
 import { formatDate, HEB_MONTHS, weekdayHe } from '../domain/calc';
@@ -398,6 +399,7 @@ type Filter = 'all' | 'owners' | 'blocked' | 'old';
 
 export function AdminUsers({ path, go }: { path: string; go: (r: string) => void }) {
   const { data: users, loading, reload } = useUsers();
+  const biz = useBusinesses();
   const [q, setQ] = useState('');
   const initial = (new URLSearchParams(path.split('?')[1] ?? '').get('f') as Filter | null) ?? 'all';
   const [filter, setFilter] = useState<Filter>(initial);
@@ -428,9 +430,9 @@ export function AdminUsers({ path, go }: { path: string; go: (r: string) => void
     <div className="settings2 admin">
       <div className="page-head">
         <h2>משתמשים · {users.length}</h2>
-        <button className="btn small-btn primary" onClick={() => setAdding(true)}>הוספת משתמש</button>
       </div>
       {adding && <CreateUserDialog onClose={() => setAdding(false)} onDone={() => { setAdding(false); void reload(); }} />}
+      <AdminUsersTools users={users} businesses={biz.data.businesses} onAddUser={() => setAdding(true)} />
       <input className="admin-search" type="search" placeholder="חיפוש משתמש או עסק" value={q} onChange={(e) => setQ(e.target.value)} />
       <div className="chips">
         {filters.map(([k, label, f]) => (

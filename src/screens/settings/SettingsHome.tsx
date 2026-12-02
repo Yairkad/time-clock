@@ -7,14 +7,12 @@ import { useData, useSync, useTeam } from '../../data/context';
 import { currentRate, formatDate, formatRate, hasPayRules } from '../../domain/calc';
 import type { PayRules } from '../../domain/types';
 import { PayRulesGroup } from './EmployerScreen';
-import { AdminSystemGroup } from './AdminSettings';
 import { useCached } from '../../data/useCached';
 import type { Announcement } from '../../data/team';
 import { Trash2 } from 'lucide-react';
 import { download } from '../../export/report';
 import { BusinessesGroup, CreateDialog } from './Businesses';
 import type { Mode } from '../../nav';
-import { shareInvite } from '../Team';
 
 export function SettingsHome({ go, mode, hasPersonal }: { go: (path: string) => void; mode: Mode; hasPersonal: boolean }) {
   const { service } = useData();
@@ -165,26 +163,7 @@ function ManagementSettings({ go, mode, hasPersonal, onCreate }: { go: (p: strin
   const team = useTeam();
   const { toast, confirm } = useDialogs();
   const [renaming, setRenaming] = useState(false);
-  const [payOpen, setPayOpen] = useState(false);
-  const [annOpen, setAnnOpen] = useState(false);
   const b = service.settings().business;
-
-  const newCode = async () => {
-    if (!b || !team) return;
-    const ok = await confirm({
-      title: 'יצירת קוד הצטרפות חדש',
-      message: `הקוד ${b.code} יפסיק לעבוד מיד. עובדים שכבר הצטרפו נשארים — רק מצטרפים חדשים יצטרכו את הקוד החדש.`,
-      confirmText: 'יצירת קוד חדש',
-    });
-    if (!ok) return;
-    try {
-      const code = await team.regenerateCode(b.id);
-      await service.updateSettings({ business: { ...b, code } });
-      toast(`הקוד החדש: ${code}`);
-    } catch (e) {
-      toast((e as Error).message, 'error');
-    }
-  };
 
   const remove = async () => {
     if (!b || !team) return;
@@ -216,29 +195,11 @@ function ManagementSettings({ go, mode, hasPersonal, onCreate }: { go: (p: strin
       {mode === 'business' && b && (
         <Group title="העסק">
           <Row title="שם העסק" right={<span className="muted">{b.name}</span>} onClick={b.suspended ? undefined : () => setRenaming(true)} />
-          <Row
-            title="קוד הצטרפות לעובדים"
-            right={<span className="muted" dir="ltr">{b.code}</span>}
-            onClick={() => void navigator.clipboard?.writeText(b.code).then(() => toast('הקוד הועתק'))}
-            chevron={false}
-          />
-          <Row title={<span className="accent-text">הזמנת עובד</span>} onClick={() => void shareInvite(b.name, b.code, toast)} chevron={false} />
-          {!b.suspended && <Row title="יצירת קוד חדש" sub="אם הקוד הגיע למי שלא צריך — הישן יפסיק לעבוד" onClick={newCode} chevron={false} />}
-          {!b.suspended && (
-            <Row
-              title="שעות נוספות ושבת"
-              right={<span className="muted">{hasPayRules(b.payRules) ? [b.payRules?.overtime && 'נוספות', b.payRules?.shabbat && 'שבת'].filter(Boolean).join(' + ') : 'כבוי'}</span>}
-              onClick={() => setPayOpen(true)}
-            />
-          )}
-          {!b.suspended && <Row title="הודעות לעובדים" onClick={() => setAnnOpen(true)} />}
+          <Row title="קוד הצטרפות, הודעות ושעות נוספות" sub="נמצאים עכשיו בטאב עובדים" onClick={() => go('team')} />
           {!b.suspended && <Row title="מחיקת העסק" danger onClick={remove} chevron={false} />}
         </Group>
       )}
-      {mode === 'admin' && <AdminSystemGroup />}
       {renaming && b && <RenameBusinessDialog id={b.id} initial={b.name} onClose={() => setRenaming(false)} />}
-      {payOpen && b && <BusinessPayDialog onClose={() => setPayOpen(false)} />}
-      {annOpen && b && <AnnouncementsDialog businessId={b.id} onClose={() => setAnnOpen(false)} />}
       {(!hasPersonal || (mode === 'admin' && !b)) && (
         <Group title="עוד">
           {!hasPersonal && (
@@ -337,7 +298,7 @@ function LongShiftDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
-function BusinessPayDialog({ onClose }: { onClose: () => void }) {
+export function BusinessPayDialog({ onClose }: { onClose: () => void }) {
   const { service } = useData();
   const team = useTeam();
   const { toast } = useDialogs();
@@ -370,7 +331,7 @@ function BusinessPayDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
-function AnnouncementsDialog({ businessId, onClose }: { businessId: string; onClose: () => void }) {
+export function AnnouncementsDialog({ businessId, onClose }: { businessId: string; onClose: () => void }) {
   const team = useTeam();
   const { toast, confirm } = useDialogs();
   const [msg, setMsg] = useState('');
