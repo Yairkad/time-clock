@@ -873,3 +873,14 @@ button, input, select, textarea { font-family: inherit; }
 /* Feature cards: icon and text centered */
 .l2-feature { align-items: center; text-align: center; }
 @media (max-width: 799px) { .l2-feature { justify-content: center; } }
+@media (min-width: 800px) { .l2-copy { display: none !important; } }
+/* Landing: final call to action */
+.l2-final { margin: 40px auto 0; width: calc(100% - 40px); max-width: 1080px; border-radius: 24px; padding: 28px 20px; color: #fff; text-align: center;
+  display: flex; flex-direction: column; gap: 12px; align-items: center;
+  background: linear-gradient(135deg, #0f766e, #0e7490 45%, #4f46e5); box-shadow: 0 16px 40px rgba(79, 70, 229, .25); }
+.l2-final h2 { margin: 0; font-size: 1.6rem; font-weight: 900; color: #fff; }
+.l2-final p { margin: 0; opacity: .92; }
+.l2-final .l2-btn { width: 100%; max-width: 380px; }
+.l2-final-ios { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: center; background: rgba(255, 255, 255, .15);
+  border: 1px solid rgba(255, 255, 255, .3); border-radius: 12px; padding: 10px 14px; font-weight: 700; }
+@media (min-width: 800px) { .l2-final { margin-top: 64px; padding: 40px 20px; } }
