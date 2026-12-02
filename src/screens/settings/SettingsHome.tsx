@@ -1,4 +1,4 @@
-import { Bell, Clock, Smile, Download, Info, Plus, RefreshCw, Upload } from 'lucide-react';
+import { Bell, Clock, Globe, Smile, Download, Info, Plus, RefreshCw, Upload } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Avatar } from '../../components/Avatar';
 import { Modal, useDialogs } from '../../components/Dialogs';
@@ -7,6 +7,8 @@ import { useData, useSync, useTeam } from '../../data/context';
 import { currentRate, formatDate, formatRate, hasPayRules } from '../../domain/calc';
 import type { PayRules } from '../../domain/types';
 import { PayRulesGroup } from './EmployerScreen';
+import { showLandingPage, WEB_URL } from '../../invite';
+import { isNative } from '../../native/platform';
 import { useCached } from '../../data/useCached';
 import type { Announcement } from '../../data/team';
 import { Trash2 } from 'lucide-react';
@@ -25,6 +27,14 @@ export function SettingsHome({ go, mode, hasPersonal }: { go: (path: string) => 
   const settings = service.settings();
   const employers = service.employers();
   const name = settings.profileName || settings.defaultEmployeeName;
+
+  // In the app: the site opens in the browser; on the web: the landing page right here.
+  const openHome = async () => {
+    if (isNative()) {
+      const { Browser } = await import('@capacitor/browser');
+      await Browser.open({ url: WEB_URL });
+    } else showLandingPage();
+  };
 
   const exportBackup = async () => {
     const b = service.exportBackup();
@@ -137,6 +147,7 @@ export function SettingsHome({ go, mode, hasPersonal }: { go: (path: string) => 
       <Group title="אודות">
         <Row icon={Info} color="#64748b" title="גרסה" right={<span className="muted">{__APP_VERSION__}</span>} />
         <Row icon={RefreshCw} color="#64748b" title="בדיקת עדכונים" onClick={() => window.dispatchEvent(new Event('tc-check-update'))} />
+        <Row icon={Globe} color="#64748b" title="דף הבית והורדת האפליקציה" sub="מה אפשר לעשות, התקנה, וקישור לשליחה" onClick={openHome} />
       </Group>
 
       <input

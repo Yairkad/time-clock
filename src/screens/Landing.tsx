@@ -1,4 +1,4 @@
-import { BarChart3, Briefcase, ChevronLeft, ChevronRight, Building2, Check, Clock, Copy, User, Download, MonitorDown, Share, SquarePlus, Users, Wallet } from 'lucide-react';
+import { BarChart3, Briefcase, ChevronLeft, ChevronRight, Globe, Info, LogIn, Building2, Check, Clock, Copy, User, Download, MonitorDown, Share, SquarePlus, Users, Wallet } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { appInviteLink, peekInviteCode } from '../invite';
 
@@ -100,7 +100,7 @@ export function Landing({ onContinue }: { onContinue: () => void }) {
   const code = peekInviteCode();
   const [canPrompt, setCanPrompt] = useState(!!deferred);
   const [copied, setCopied] = useState(false);
-  const [downloaded, setDownloaded] = useState(false);
+  const [help, setHelp] = useState(false);
 
   useEffect(() => {
     const l = () => setCanPrompt(true);
@@ -111,6 +111,11 @@ export function Landing({ onContinue }: { onContinue: () => void }) {
   const proceed = () => {
     localStorage.setItem(SEEN_KEY, '1');
     onContinue();
+  };
+  // Straight to the sign-in screen of the app.
+  const login = () => {
+    localStorage.setItem('tc-start-login', '1');
+    proceed();
   };
 
   const installDesktop = async () => {
@@ -164,7 +169,7 @@ export function Landing({ onContinue }: { onContinue: () => void }) {
   }, []);
   const startCta = (label: string, cls = '') =>
     device === 'android' ? (
-      <a className={`l2-btn ${cls}`} href={APK_HREF} download="time-clock.apk" onClick={() => setDownloaded(true)}>{label}</a>
+      <a className={`l2-btn ${cls}`} href={APK_HREF} download="time-clock.apk" onClick={() => setHelp(true)}>{label}</a>
     ) : (
       <button className={`l2-btn ${cls}`} onClick={device === 'desktop' ? installDesktop : proceed}>{label}</button>
     );
@@ -193,19 +198,26 @@ export function Landing({ onContinue }: { onContinue: () => void }) {
             <div className="l2-install" id="install">
               {device === 'android' && (
                 <>
-                  <a className="l2-btn white big" href={APK_HREF} download="time-clock.apk" onClick={() => setDownloaded(true)}>
-                    <Download size={22} /> התקנה לאנדרואיד
-                  </a>
+                  <div className="l2-split">
+                    <a className="l2-split-main" href={APK_HREF} download="time-clock.apk" onClick={() => setHelp(true)}>
+                      <Download size={22} /> התקנה לאנדרואיד
+                    </a>
+                    <button className={`l2-split-info ${help ? 'on' : ''}`} aria-label="איך מתקינים?" aria-expanded={help} onClick={() => setHelp((h) => !h)}>
+                      <Info size={21} />
+                    </button>
+                  </div>
                   <small className="l2-ver">גרסה {__APP_VERSION__} · קובץ APK · מתעדכן לבד</small>
-                  <details className="l2-steps" open={downloaded}>
-                    <summary>איך מתקינים?</summary>
-                    <ol>
-                      <li>לוחצים על הכפתור — הקובץ יורד לטלפון.</li>
-                      <li>פותחים אותו מההתראה או מתיקיית ההורדות.</li>
-                      <li>באזהרת "מקור לא ידוע": <b>הגדרות ← לאפשר ממקור זה</b>, וחוזרים.</li>
-                      <li>לוחצים <b>התקנה</b> — וזהו.</li>
-                    </ol>
-                  </details>
+                  {help && (
+                    <div className="l2-steps">
+                      <b>איך מתקינים?</b>
+                      <ol>
+                        <li>לוחצים על הכפתור — הקובץ יורד לטלפון.</li>
+                        <li>פותחים אותו מההתראה או מתיקיית ההורדות.</li>
+                        <li>באזהרת "מקור לא ידוע": <b>הגדרות ← לאפשר ממקור זה</b>, וחוזרים.</li>
+                        <li>לוחצים <b>התקנה</b> — וזהו.</li>
+                      </ol>
+                    </div>
+                  )}
                 </>
               )}
               {device === 'ios' && (
@@ -227,7 +239,12 @@ export function Landing({ onContinue }: { onContinue: () => void }) {
                   <small className="l2-ver">גרסה {__APP_VERSION__} · לאנדרואיד: לפתוח את הכתובת הזו בטלפון</small>
                 </>
               )}
-              {(device !== 'desktop' || canPrompt) && <button className="l2-link" onClick={proceed}>המשך בדפדפן בלי להתקין</button>}
+              <div className="l2-secondary">
+                {(device !== 'desktop' || canPrompt) && (
+                  <button className="l2-btn ghost" onClick={proceed}><Globe size={17} /> המשך בדפדפן</button>
+                )}
+                <button className="l2-btn ghost" onClick={login}><LogIn size={17} /> כניסה לחשבון</button>
+              </div>
             </div>
           </div>
 

@@ -21,7 +21,14 @@ export function Onboarding() {
   const { status, sync } = useSync();
   const team = useTeam();
   const { toast } = useDialogs();
-  const [step, setStep] = useState<Step>('welcome');
+  const [step, setStep] = useState<Step>(() => {
+    // "I already have an account" on the landing page.
+    if (localStorage.getItem('tc-start-login')) {
+      localStorage.removeItem('tc-start-login');
+      return 'login';
+    }
+    return 'welcome';
+  });
   const [role, setRole] = useState<Role>('self');
   const [name, setName] = useState(service.settings().profileName);
   const [rate, setRate] = useState('');
