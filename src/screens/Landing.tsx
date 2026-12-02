@@ -112,6 +112,11 @@ export function Landing({ onContinue }: { onContinue: () => void }) {
     localStorage.setItem(SEEN_KEY, '1');
     onContinue();
   };
+  // Straight to the sign-in screen of the app.
+  const login = () => {
+    localStorage.setItem('tc-start-login', '1');
+    proceed();
+  };
 
   const installDesktop = async () => {
     if (!deferred) return proceed();
@@ -228,6 +233,7 @@ export function Landing({ onContinue }: { onContinue: () => void }) {
                 </>
               )}
               {(device !== 'desktop' || canPrompt) && <button className="l2-link" onClick={proceed}>המשך בדפדפן בלי להתקין</button>}
+              <button className="l2-link" onClick={login}>יש לי כבר חשבון — התחברות</button>
             </div>
           </div>
 

@@ -38,3 +38,19 @@ export function captureInviteCode(code: string) {
   if (c) localStorage.setItem(KEY, c);
   return c;
 }
+
+/**
+ * After signing out with the device wiped: start over like a new user
+ * (landing page in the browser, the welcome screen in the app).
+ */
+export async function startOver(service: { updateSettings: (p: Record<string, unknown>) => Promise<void> }) {
+  await service.updateSettings({ onboarded: false, role: undefined, business: null, isAdmin: false, lockedMonths: [] });
+  for (const k of ['tc-landing-seen', 'tc-mode', 'tc-min-version']) localStorage.removeItem(k);
+  location.hash = '';
+  location.reload();
+}
+
+/** Opens the landing page ("home page and app download") from inside the app. */
+export function showLandingPage() {
+  window.dispatchEvent(new Event('tc-show-landing'));
+}

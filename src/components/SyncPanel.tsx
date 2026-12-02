@@ -1,6 +1,7 @@
 import { Check, Cloud, CloudCheck, Hourglass, LogOut, RefreshCw, TriangleAlert, WifiOff, type LucideIcon } from 'lucide-react';
 import { useState } from 'react';
-import { useSync } from '../data/context';
+import { useData, useSync } from '../data/context';
+import { startOver } from '../invite';
 import { formatDate, toTimeStr } from '../domain/calc';
 import { useDialogs } from './Dialogs';
 
@@ -24,6 +25,7 @@ function StateLine({ state }: { state: string }) {
 
 export function SyncPanel() {
   const { sync, status } = useSync();
+  const { service } = useData();
   const { toast, confirm } = useDialogs();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -108,7 +110,10 @@ export function SyncPanel() {
       confirmText: 'התנתק ומחק מהמכשיר',
       danger: true,
     });
-    if (clear) await run(() => sync.signOut(true));
+    if (clear) {
+      await run(() => sync.signOut(true));
+      await startOver(service);
+    }
   };
 
   return (

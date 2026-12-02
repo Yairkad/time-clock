@@ -261,6 +261,13 @@ export function App() {
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
 
+  // "Home page and app download" from settings.
+  useEffect(() => {
+    const show = () => setShowLanding(true);
+    window.addEventListener('tc-show-landing', show);
+    return () => window.removeEventListener('tc-show-landing', show);
+  }, []);
+
   // The admin can require a minimum version.
   const [minVersion, setMinVersion] = useState<string | null>(() => localStorage.getItem('tc-min-version'));
   useEffect(() => {
@@ -294,7 +301,17 @@ export function App() {
   }
 
   // First visit in a browser: landing page with an install button.
-  if (showLanding) return <Landing onContinue={() => setShowLanding(false)} />;
+  if (showLanding) {
+    return (
+      <Landing
+        onContinue={() => {
+          // Already set up: the "sign in" shortcut has nothing to do.
+          if (service.settings().onboarded || service.employers().length) localStorage.removeItem('tc-start-login');
+          setShowLanding(false);
+        }}
+      />
+    );
+  }
 
   // First run: no employers and onboarding not done. Stays on until onboarding finishes,
   // even after the first employer is created mid-flow.

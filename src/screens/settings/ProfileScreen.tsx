@@ -8,6 +8,7 @@ import { Modal, useDialogs } from '../../components/Dialogs';
 import { Group, Row, SubHeader } from '../../components/SettingsList';
 import { SyncPanel } from '../../components/SyncPanel';
 import { useData, useSync } from '../../data/context';
+import { startOver } from '../../invite';
 import { bankLine, formatDate, toTimeStr } from '../../domain/calc';
 
 export function ProfileScreen({ onBack }: { onBack: () => void }) {
@@ -39,8 +40,8 @@ export function ProfileScreen({ onBack }: { onBack: () => void }) {
     if (!ok || !sync) return;
     await sync.signOut(true);
     clearScreenCache();
-    localStorage.removeItem('tc-mode');
     toast('התנתקת');
+    await startOver(service);
   };
 
   return (
