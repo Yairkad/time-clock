@@ -1,3 +1,6 @@
+// App font: Varela Round, bundled with the app (works offline, no request to Google).
+import '@fontsource/varela-round/hebrew-400.css';
+import '@fontsource/varela-round/latin-400.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { registerSW } from 'virtual:pwa-register';
