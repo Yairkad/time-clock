@@ -447,6 +447,22 @@ export class TeamService {
     if (error) throw teamError(error);
   }
 
+  /** Secret for the background announcement check (null before SQL phase 12). */
+  async myNotifyToken(): Promise<string | null> {
+    const { data, error } = await this.db.rpc('my_notify_token');
+    return error ? null : (data as string);
+  }
+
+  /** Announcements I dismissed on any device. */
+  async readAnnouncementKeys(): Promise<string[]> {
+    const { data, error } = await this.db.from('user_notify').select('read_keys').eq('user_id', this.sync.userId!).maybeSingle();
+    return error ? [] : ((data?.read_keys as string[] | undefined) ?? []);
+  }
+
+  async markAnnouncementsRead(keys: string[]) {
+    await this.db.rpc('mark_announcements_read', { p_keys: keys });
+  }
+
   async appAnnouncements(): Promise<Announcement[]> {
     const { data, error } = await this.db.from('app_announcements').select('*').order('created_at', { ascending: false }).limit(20);
     if (error) return [];

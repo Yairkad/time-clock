@@ -57,6 +57,32 @@ public class TimeClockPlugin extends Plugin {
         call.resolve(ret);
     }
 
+    /** Background check for every signed-in user: new announcements become notifications. */
+    @PluginMethod
+    public void setUserWatch(PluginCall call) {
+        String user = call.getString("user");
+        if (user == null) {
+            UserCheckWorker.prefs(getContext()).edit().clear().apply();
+            WorkManager.getInstance(getContext()).cancelUniqueWork("tc-user-check");
+            call.resolve();
+            return;
+        }
+        android.content.SharedPreferences p = UserCheckWorker.prefs(getContext());
+        // Another account on this device starts from now.
+        if (!user.equals(p.getString("user", null))) p.edit().remove("since").apply();
+        p.edit()
+            .putString("url", call.getString("url"))
+            .putString("key", call.getString("key"))
+            .putString("user", user)
+            .putString("token", call.getString("token"))
+            .apply();
+        PeriodicWorkRequest req = new PeriodicWorkRequest.Builder(UserCheckWorker.class, 15, TimeUnit.MINUTES)
+            .setConstraints(new Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .build();
+        WorkManager.getInstance(getContext()).enqueueUniquePeriodicWork("tc-user-check", ExistingPeriodicWorkPolicy.KEEP, req);
+        call.resolve();
+    }
+
     /** Manager background check: store connection details and schedule the periodic worker. */
     @PluginMethod
     public void setManagerWatch(PluginCall call) {
