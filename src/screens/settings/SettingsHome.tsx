@@ -1,4 +1,4 @@
-import { Bell, Clock, Download, Info, Plus, RefreshCw, Upload } from 'lucide-react';
+import { Bell, Clock, Smile, Download, Info, Plus, RefreshCw, Upload } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Avatar } from '../../components/Avatar';
 import { Modal, useDialogs } from '../../components/Dialogs';
@@ -109,6 +109,15 @@ export function SettingsHome({ go, mode, hasPersonal }: { go: (path: string) => 
           sub="היעד היומי בעיגול שסביב הטיימר"
           right={<span className="muted">{settings.dailyTargetHours} שעות</span>}
           onClick={() => setEditTarget(true)}
+        />
+        <Row
+          icon={Smile}
+          color="#16a34a"
+          title="ברכה ומשפטי עידוד"
+          sub="במסך הראשי, ליד כפתור השעון"
+          right={<span className="muted">{settings.cheer !== false ? 'פעיל' : 'כבוי'}</span>}
+          onClick={() => void service.updateSettings({ cheer: settings.cheer === false })}
+          chevron={false}
         />
         <Row
           icon={Bell}

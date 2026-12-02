@@ -657,3 +657,6 @@ input.switch:focus-visible { outline: 2px solid var(--accent-2); outline-offset:
 input.code-box:focus { outline: 2px solid var(--accent-2); border-color: transparent; }
 @media (max-width: 360px) { .form input.code-box, input.code-box { width: 34px; height: 44px; } }
 .ld-version { text-align: center; margin-top: -4px; }
+.greet { font-size: 1.2rem; font-weight: 800; text-align: center; margin: 0 0 6px; }
+.cheer { text-align: center; color: var(--accent-fg); font-weight: 600; margin-top: 10px; font-size: .98rem; min-height: 1.4em; animation: cheer-in .6s ease; }
+@keyframes cheer-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }

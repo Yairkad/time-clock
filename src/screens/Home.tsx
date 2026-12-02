@@ -2,7 +2,8 @@ import { ChevronLeft, TriangleAlert } from 'lucide-react';
 import { BarChart } from '../components/BarChart';
 import { ProgressRing } from '../components/ProgressRing';
 import { dailyPoints } from '../domain/stats';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { cheerState, greeting, nextCheer, streakLines } from '../domain/cheer';
 import { OverlapList } from '../components/ShiftForm';
 import { SummaryLine } from '../components/SummaryLine';
 import { EmployeeUpdates } from '../components/EmployeeUpdates';
@@ -10,7 +11,7 @@ import { MyPlans } from './Schedule';
 import { useDialogs } from '../components/Dialogs';
 import { useActiveEmployer, useData, useNow } from '../data/context';
 import {
-  currentMonthPeriod, currentRate, monthForecast, durationMs, formatDate, formatHM, formatHMS, formatMoney, formatRate, inPeriod, toTimeStr, todayPeriod, totals, wage, weekdayHe,
+  currentMonthPeriod, currentRate, monthForecast, durationMs, formatDate, formatHM, formatHMS, formatMoney, formatRate, inPeriod, toDateKey, toTimeStr, todayPeriod, totals, wage, weekdayHe,
 } from '../domain/calc';
 
 /** Sunday 00:00 of the current week (Israeli week). */
@@ -26,6 +27,8 @@ export function Home({ goEmployers, goStats, goTeam, goJournal }: { goEmployers:
   const active = service.activeShift();
   const now = useNow(1000, !!active);
   const [busy, setBusy] = useState(false);
+  const cheerOn = service.settings().cheer !== false;
+  const cheer = useCheer(employer?.id ?? null, !!active && active.employerId === employer?.id, now);
 
   if (!employer) {
     const st = service.settings();
@@ -123,6 +126,7 @@ export function Home({ goEmployers, goStats, goTeam, goJournal }: { goEmployers:
     <div className="home">
       <div className="home-a">
       <section className="clock card">
+        {cheerOn && <div className="greet">{greeting(service.settings().profileName || service.settings().defaultEmployeeName)}</div>}
         <div className="clock-employer">
           <span className="emp-dot-inline" style={{ background: service.colorOf(employer) }} />
           {employer.name}
@@ -144,6 +148,7 @@ export function Home({ goEmployers, goStats, goTeam, goJournal }: { goEmployers:
               <div className="warn"><TriangleAlert size={16} /> הרישום פתוח כבר {formatHM(liveMs)} — אולי שכחת לסיים? אפשר לסיים ולתקן את השעה ביומן.</div>
             )}
             <button className="big-btn stop" onClick={end} disabled={busy}>סיום</button>
+            {cheerOn && <div className="cheer" key={cheer}>{cheer}</div>}
           </>
         ) : (
           <>
@@ -162,6 +167,7 @@ export function Home({ goEmployers, goStats, goTeam, goJournal }: { goEmployers:
               </div>
             )}
             <button className="big-btn go" onClick={start} disabled={busy || !!activeElsewhere}>התחלה</button>
+            {cheerOn && <div className="cheer" key={cheer}>{cheer}</div>}
           </>
         )}
       </section>
@@ -228,4 +234,33 @@ export function Home({ goEmployers, goStats, goTeam, goJournal }: { goEmployers:
 
     </div>
   );
+}
+
+const DAY_MS = 86_400_000;
+
+/** The encouraging line: changes with the state, and every minute while working. */
+function useCheer(employerId: string | null, working: boolean, now: number) {
+  const { service } = useData();
+  const shifts = employerId ? service.shifts(employerId) : [];
+  const targetMs = (service.settings().dailyTargetHours || 9) * 3_600_000;
+  const todayKey = toDateKey(now);
+  const todayMs = shifts.filter((s) => toDateKey(s.start) === todayKey).reduce((a, s) => a + durationMs(s, now), 0);
+  const state = cheerState({ active: working, todayMs, targetMs });
+  // Work-day streak across all employers.
+  const days = new Set(service.shifts().map((s) => toDateKey(s.start)));
+  let streak = 0;
+  for (let d = days.has(todayKey) ? now : now - DAY_MS; days.has(toDateKey(d)); d -= DAY_MS) streak++;
+  const weekStart = new Date(now);
+  weekStart.setHours(0, 0, 0, 0);
+  weekStart.setDate(weekStart.getDate() - weekStart.getDay());
+  let thisWeek = 0;
+  for (let d = weekStart.getTime(); d <= now; d += DAY_MS) if (days.has(toDateKey(d))) thisWeek++;
+  const extra = streakLines(streak, thisWeek);
+  const minute = working ? Math.floor(now / 60_000) : 0;
+  const [line, setLine] = useState('');
+  useEffect(() => {
+    setLine(nextCheer(state, extra));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state, minute, employerId]);
+  return line;
 }

@@ -92,6 +92,8 @@ export interface Settings {
   lockedMonths?: string[];
   /** Manager decisions up to this time were already shown to the employee. */
   seenDecisionsAt?: number;
+  /** Greeting and encouraging lines on the home screen (default on). */
+  cheer?: boolean;
   /** Remind to clock out after this many hours (0 = off). */
   longShiftHours?: number;
   /** Bank details for wage transfers (printed on my reports). */
