@@ -101,8 +101,6 @@ export function Landing({ onContinue }: { onContinue: () => void }) {
   const [canPrompt, setCanPrompt] = useState(!!deferred);
   const [copied, setCopied] = useState(false);
   const [downloaded, setDownloaded] = useState(false);
-  const [aud, setAud] = useState<Audience>(code ? 'employee' : 'self');
-  const current = AUDIENCES.find((a) => a.id === aud)!;
 
   useEffect(() => {
     const l = () => setCanPrompt(true);
@@ -126,122 +124,150 @@ export function Landing({ onContinue }: { onContinue: () => void }) {
 
   const copyCode = () => void navigator.clipboard?.writeText(code).then(() => setCopied(true));
 
+  // Sections fade in as they scroll into view.
+  useEffect(() => {
+    const els = document.querySelectorAll('.reveal');
+    if (!('IntersectionObserver' in window)) return els.forEach((e) => e.classList.add('in'));
+    const io = new IntersectionObserver((entries) => entries.forEach((en) => en.isIntersecting && en.target.classList.add('in')), { threshold: 0.12 });
+    els.forEach((e) => io.observe(e));
+    return () => io.disconnect();
+  }, []);
+
+  const highlight: Audience = code ? 'employee' : 'manager';
+  const startCta = (label: string, cls = '') =>
+    device === 'android' ? (
+      <a className={`l2-btn ${cls}`} href={APK_HREF} download="time-clock.apk" onClick={() => setDownloaded(true)}>{label}</a>
+    ) : (
+      <button className={`l2-btn ${cls}`} onClick={device === 'desktop' ? installDesktop : proceed}>{label}</button>
+    );
+
   return (
-    <div className="landing">
-      <header className="ld-hero">
-        <img src="icon.svg" alt="" className="ld-logo" />
-        <h1>שעון נוכחות</h1>
-        <p>רישום שעות עבודה, חישוב שכר ודוחות — לעובדים ולמנהלים. בחינם.</p>
-        {device !== 'android' && <small className="muted">גרסה {__APP_VERSION__}</small>}
-      </header>
+    <div className="landing2">
+      <section className="l2-hero">
+        <span className="l2-blob b1" /><span className="l2-blob b2" /><span className="l2-blob b3" />
+        <div className="l2-wrap l2-hero-grid">
+          <div className="l2-hero-text">
+            <div className="l2-brand"><img src="icon.svg" alt="" /> שעון נוכחות</div>
+            <h1>השעות שלך.<br /><span>בלחיצה אחת.</span></h1>
+            <p>רישום שעות, חישוב שכר ודוחות — לעצמאים, לעובדים ולמנהלי עסקים. בחינם.</p>
 
-      {code && (
-        <div className="ld-invite">
-          <b>הוזמנת להצטרף לעסק</b>
-          <span>קוד ההצטרפות שלך: <b dir="ltr">{code}</b></span>
-          <button className="btn small-btn" onClick={copyCode}><Copy size={15} /> {copied ? 'הועתק' : 'העתקה'}</button>
-          {device === 'android' && (
-            <>
-              <a className="btn small-btn primary" href={appInviteLink(code)}>כבר מותקן? פתיחה באפליקציה</a>
-              <small>אחרי התקנה: חוזרים להודעה ולוחצים שוב על הקישור — ההצטרפות תיפתח עם הקוד.</small>
-            </>
-          )}
+            {code && (
+              <div className="l2-invite">
+                <b>🎉 הוזמנת להצטרף לעסק</b>
+                <span>קוד ההצטרפות: <b dir="ltr" className="l2-code">{code}</b></span>
+                <div className="l2-invite-actions">
+                  <button className="l2-btn ghost small" onClick={copyCode}><Copy size={15} /> {copied ? 'הועתק' : 'העתקה'}</button>
+                  {device === 'android' && <a className="l2-btn ghost small" href={appInviteLink(code)}>כבר מותקן? פתיחה באפליקציה</a>}
+                </div>
+              </div>
+            )}
+
+            <div className="l2-install" id="install">
+              {device === 'android' && (
+                <>
+                  <a className="l2-btn white big" href={APK_HREF} download="time-clock.apk" onClick={() => setDownloaded(true)}>
+                    <Download size={22} /> התקנה לאנדרואיד
+                  </a>
+                  <small className="l2-ver">גרסה {__APP_VERSION__} · קובץ APK · מתעדכן לבד</small>
+                  <details className="l2-steps" open={downloaded}>
+                    <summary>איך מתקינים?</summary>
+                    <ol>
+                      <li>לוחצים על הכפתור — הקובץ יורד לטלפון.</li>
+                      <li>פותחים אותו מההתראה או מתיקיית ההורדות.</li>
+                      <li>באזהרת "מקור לא ידוע": <b>הגדרות ← לאפשר ממקור זה</b>, וחוזרים.</li>
+                      <li>לוחצים <b>התקנה</b> — וזהו.</li>
+                    </ol>
+                  </details>
+                </>
+              )}
+              {device === 'ios' && (
+                <div className="l2-steps open">
+                  <b>באייפון מתקינים מ־Safari, בלי חנות:</b>
+                  <ol>
+                    <li>כפתור השיתוף <Share size={16} className="ld-inline" /> בתחתית המסך</li>
+                    <li><b>"הוסף למסך הבית"</b> <SquarePlus size={16} className="ld-inline" /></li>
+                    <li><b>הוסף</b> — והאייקון במסך הבית</li>
+                  </ol>
+                  <small className="l2-ver">גרסה {__APP_VERSION__}</small>
+                </div>
+              )}
+              {device === 'desktop' && (
+                <>
+                  <button className="l2-btn white big" onClick={installDesktop}>
+                    <MonitorDown size={22} /> {canPrompt ? 'התקנה במחשב' : 'פתיחת האפליקציה'}
+                  </button>
+                  <small className="l2-ver">גרסה {__APP_VERSION__} · לאנדרואיד: לפתוח את הכתובת הזו בטלפון</small>
+                </>
+              )}
+              {(device !== 'desktop' || canPrompt) && <button className="l2-link" onClick={proceed}>המשך בדפדפן בלי להתקין</button>}
+            </div>
+          </div>
+
+          <div className="l2-phone" aria-hidden="true">
+            <div className="l2-screen">
+              <div className="l2-greet">בוקר טוב, דנה ☀️</div>
+              <div className="l2-emp"><i /> קפה הפינה</div>
+              <div className="l2-ring"><small>התחלת ב־08:02</small><b>03:41:17</b><small>היום 3:41 מתוך 9:00</small></div>
+              <div className="l2-wage">שכר מצטבר: <b>₪166.03</b></div>
+              <div className="l2-stop">סיום</div>
+              <div className="l2-cheer">וואו, איזו חריצות! 💪</div>
+            </div>
+          </div>
         </div>
-      )}
-
-      <section className="ld-install">
-        {device === 'android' && (
-          <>
-            <a className="btn primary ld-cta" href={APK_HREF} download="time-clock.apk" onClick={() => setDownloaded(true)}>
-              <Download size={22} /> התקנה לאנדרואיד
-            </a>
-            <small className="muted ld-version">גרסה {__APP_VERSION__} · קובץ APK</small>
-            <ol className={`ld-steps ${downloaded ? 'on' : ''}`}>
-              <li>לוחצים על הכפתור — הקובץ יורד לטלפון.</li>
-              <li>פותחים את הקובץ מההתראה או מתיקיית ההורדות.</li>
-              <li>אם מופיעה אזהרה על "מקור לא ידוע": <b>הגדרות ← לאפשר ממקור זה</b>, וחוזרים אחורה.</li>
-              <li>לוחצים <b>התקנה</b> — וזהו. מעכשיו האפליקציה מתעדכנת לבד.</li>
-            </ol>
-          </>
-        )}
-
-        {device === 'ios' && (
-          <>
-            <div className="ld-cta-note">באייפון מתקינים ישירות מהדפדפן (Safari), בלי חנות:</div>
-            <ol className="ld-steps on">
-              <li>לוחצים על כפתור השיתוף <Share size={16} className="ld-inline" /> בתחתית המסך.</li>
-              <li>בוחרים <b>"הוסף למסך הבית"</b> <SquarePlus size={16} className="ld-inline" />.</li>
-              <li>לוחצים <b>הוסף</b> — האייקון יופיע במסך הבית.</li>
-            </ol>
-          </>
-        )}
-
-        {device === 'desktop' && (
-          <>
-            <button className="btn primary ld-cta" onClick={installDesktop}>
-              <MonitorDown size={22} /> {canPrompt ? 'התקנה במחשב' : 'פתיחת האפליקציה'}
-            </button>
-            {!canPrompt && <p className="muted small-text">אפשר גם להתקין דרך סמל ההתקנה בשורת הכתובת של Chrome או Edge.</p>}
-            <p className="muted small-text">לטלפון אנדרואיד: לפתוח את הכתובת הזו בטלפון.</p>
-          </>
-        )}
-
-        {(device !== 'desktop' || canPrompt) && (
-          <button className="link ld-skip" onClick={proceed}>המשך בדפדפן בלי להתקין</button>
-        )}
       </section>
 
-      <section className="ld-features">
-        {FEATURES.map(({ Icon, title, text }) => (
-          <div className="ld-feature" key={title}>
-            <span className="ld-ficon"><Icon size={22} /></span>
+      <section className="l2-wrap l2-features reveal">
+        {FEATURES.map(({ Icon, title, text }, i) => (
+          <div className={`l2-feature c${i + 1}`} key={title}>
+            <span className="l2-ficon"><Icon size={22} /></span>
             <b>{title}</b>
             <small>{text}</small>
           </div>
         ))}
       </section>
 
-      <section className="ld-section">
-        <h2>מה אפשר לעשות?</h2>
-        <div className="ld-tabs" role="tablist">
-          {AUDIENCES.map(({ id, Icon, label }) => (
-            <button key={id} role="tab" aria-selected={aud === id} className={aud === id ? 'on' : ''} onClick={() => setAud(id)}>
-              <Icon size={18} /> {label}
-            </button>
+      <section className="l2-wrap l2-section reveal">
+        <h2>בחרו איך אתם משתמשים</h2>
+        <p className="l2-sub">כל האפשרויות כלולות — בחינם, בלי הגבלה</p>
+        <div className="l2-plans">
+          {AUDIENCES.map(({ id, Icon, label, lead, points }) => (
+            <div key={id} className={`l2-plan p-${id} ${id === highlight ? 'hot' : ''}`}>
+              {id === highlight && <span className="l2-badge">{code ? 'ההזמנה שלך' : 'הכי מלא'}</span>}
+              <span className="l2-picon"><Icon size={24} /></span>
+              <h3>{label}</h3>
+              <small className="l2-lead">{lead}</small>
+              <div className="l2-price">חינם</div>
+              <ul>
+                {points.map((p) => <li key={p}><Check size={16} className="l2-check" /> {p}</li>)}
+              </ul>
+              {startCta(id === 'manager' ? 'לפתוח עסק' : id === 'employee' ? 'להצטרף לעסק' : 'להתחיל לרשום', id === highlight ? 'grad' : 'outline')}
+            </div>
           ))}
-        </div>
-        <div className="ld-aud card" role="tabpanel">
-          <small className="muted">{current.lead}</small>
-          <ul>
-            {current.points.map((p) => (
-              <li key={p}><Check size={17} className="ld-check" /> {p}</li>
-            ))}
-          </ul>
         </div>
       </section>
 
-      <section className="ld-section">
+      <section className="l2-wrap l2-section reveal">
         <h2>איך מתחילים?</h2>
-        <ol className="ld-how">
-          {STEPS.map((s, i) => (
-            <li key={s}><span>{i + 1}</span>{s}</li>
-          ))}
+        <ol className="l2-how">
+          {STEPS.map((st, i) => <li key={st}><span>{i + 1}</span>{st}</li>)}
         </ol>
       </section>
 
-      <section className="ld-section">
+      <section className="l2-wrap l2-section reveal">
         <h2>שאלות נפוצות</h2>
-        {FAQ.map(([q, a]) => (
-          <details key={q} className="ld-faq">
-            <summary>{q}</summary>
-            <p>{a}</p>
-          </details>
-        ))}
+        <div className="l2-faq">
+          {FAQ.map(([q, a]) => (
+            <details key={q}>
+              <summary>{q}</summary>
+              <p>{a}</p>
+            </details>
+          ))}
+        </div>
       </section>
 
-      <footer className="ld-footer">
-        <button className="link" onClick={proceed}>{device === 'desktop' ? 'פתיחת האפליקציה בדפדפן' : 'המשך בדפדפן בלי להתקין'}</button>
-        <small className="muted">שעון נוכחות · גרסה {__APP_VERSION__}</small>
+      <footer className="l2-footer">
+        <button className="l2-link dark" onClick={proceed}>{device === 'desktop' ? 'פתיחת האפליקציה בדפדפן' : 'המשך בדפדפן בלי להתקין'}</button>
+        <small>שעון נוכחות · גרסה {__APP_VERSION__}</small>
       </footer>
     </div>
   );
