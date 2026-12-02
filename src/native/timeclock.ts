@@ -16,6 +16,7 @@ interface TimeClockPlugin {
   addListener(event: 'route', fn: (e: { route: string }) => void): Promise<PluginListenerHandle>;
   takeLaunchRoute(): Promise<{ route: string | null }>;
   setManagerWatch(o: { business: string | null; url?: string; key?: string; token?: string }): Promise<void>;
+  setUserWatch(o: { user: string | null; url?: string; key?: string; token?: string }): Promise<void>;
 }
 
 export const TimeClock = registerPlugin<TimeClockPlugin>('TimeClock');
@@ -120,5 +121,20 @@ export async function scheduleLongShiftReminder(activeStart: number | null, hour
     });
   } catch {
     /* notifications unavailable */
+  }
+}
+
+/** Starts/stops the background check for announcements (Android). */
+export async function setUserWatch(o: { user: string | null; url?: string; key?: string; token?: string }) {
+  if (!isNative()) return;
+  try {
+    if (o.user) {
+      const { LocalNotifications } = await import('@capacitor/local-notifications');
+      const p = await LocalNotifications.checkPermissions();
+      if (p.display !== 'granted') await LocalNotifications.requestPermissions();
+    }
+    await TimeClock.setUserWatch(o);
+  } catch (e) {
+    console.warn('user watch failed', e);
   }
 }

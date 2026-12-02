@@ -22,21 +22,31 @@ export function EmployeeUpdates() {
   const signedIn = !!team && status.state !== 'signed-out' && status.state !== 'disabled';
   const bizIds = service.employers().filter((e) => e.businessId).map((e) => e.businessId!);
   const { data: ann } = useCached(
-    signedIn ? `ann:${bizIds.join(',')}` : null,
+    signedIn ? `ann2:${bizIds.join(',')}` : null,
     async () => {
-      const [b, a] = await Promise.all([team!.businessAnnouncements(bizIds), team!.appAnnouncements()]);
-      return [...b.map((x) => ({ ...x, key: `b:${x.id}` })), ...a.map((x) => ({ ...x, key: `a:${x.id}` }))];
+      const [b, a, readKeys] = await Promise.all([team!.businessAnnouncements(bizIds), team!.appAnnouncements(), team!.readAnnouncementKeys()]);
+      // Dismissals made on this device before syncing existed go up once.
+      const local = service.settings().readAnnouncements ?? [];
+      const missing = local.filter((k) => !readKeys.includes(k));
+      if (missing.length) void team!.markAnnouncementsRead(missing).catch(() => {});
+      return {
+        items: [...b.map((x) => ({ ...x, key: `b:${x.id}` })), ...a.map((x) => ({ ...x, key: `a:${x.id}` }))],
+        readKeys,
+      };
     },
-    [] as (Announcement & { key: string })[],
+    { items: [] as (Announcement & { key: string })[], readKeys: [] as string[] },
   );
-  const read = new Set(service.settings().readAnnouncements ?? []);
-  const unreadAnn = ann.filter((a) => !read.has(a.key));
+  // Dismissed here or on any other device.
+  const read = new Set([...(service.settings().readAnnouncements ?? []), ...ann.readKeys]);
+  const unreadAnn = ann.items.filter((a) => !read.has(a.key));
   const decisions = service.unseenDecisions();
   if (!decisions.length && !unreadAnn.length) return null;
 
   const bizName = (id?: string) => service.employers().find((e) => e.businessId === id)?.name ?? 'מנהל המערכת';
-  const dismissAnn = (key: string) =>
+  const dismissAnn = (key: string) => {
     void service.updateSettings({ readAnnouncements: [...(service.settings().readAnnouncements ?? []), key].slice(-200) });
+    void team?.markAnnouncementsRead([key]).catch(() => {});
+  };
 
   return (
     <section className="card updates">

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { SyncBadge } from './components/SyncPanel';
 import { useDialogs } from './components/Dialogs';
 import { useData, useSync, useTeam } from './data/context';
-import { applyPendingActions, clearLegacyNotification, scheduleLongShiftReminder, setManagerWatch, syncNativeState, TimeClock } from './native/timeclock';
+import { applyPendingActions, clearLegacyNotification, scheduleLongShiftReminder, setManagerWatch, setUserWatch, syncNativeState, TimeClock } from './native/timeclock';
 import { SUPABASE_KEY, SUPABASE_URL } from './config';
 import { isNative } from './native/platform';
 import { UpdateDialog } from './components/UpdateDialog';
@@ -126,7 +126,19 @@ export function App() {
     return () => void sub?.then((h) => h.remove());
   }, []);
 
-    // Notification taps open a screen (e.g. the Team tab).
+    // Every signed-in user: announcements arrive as phone notifications (Android background check).
+  const { sync: syncEngine } = useSync();
+  useEffect(() => {
+    if (!isNative() || !team) return;
+    if (syncStatus.state === 'signed-out') return void setUserWatch({ user: null });
+    const user = syncEngine?.userId;
+    if (!user || syncStatus.state === 'disabled') return;
+    void team.myNotifyToken().then((token) => {
+      if (token) void setUserWatch({ user, url: SUPABASE_URL, key: SUPABASE_KEY, token });
+    });
+  }, [team, syncStatus.state, syncEngine?.userId]);
+
+  // Notification taps open a screen (e.g. the Team tab).
   useEffect(() => {
     if (!isNative()) return;
     const open = (r: string | null) => r && go(r);
