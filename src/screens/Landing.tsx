@@ -367,8 +367,35 @@ export function Landing({ onContinue }: { onContinue: () => void }) {
         </div>
       </section>
 
+      <section className="l2-final reveal">
+        <h2>מוכנים להתחיל?</h2>
+        {device === 'android' && (
+          <>
+            <p>התקנה של דקה, ומתחילים לרשום שעות.</p>
+            <a className="l2-btn white big" href={APK_HREF} download="time-clock.apk" onClick={() => setHelp(true)}>
+              <Download size={22} /> התקנה לאנדרואיד
+            </a>
+          </>
+        )}
+        {device === 'ios' && (
+          <>
+            <p>מוסיפים למסך הבית מ־Safari, ומתחילים לרשום שעות:</p>
+            <span className="l2-final-ios">
+              שיתוף <Share size={16} /> ← "הוסף למסך הבית" <SquarePlus size={16} /> ← הוסף
+            </span>
+          </>
+        )}
+        {device === 'desktop' && (
+          <>
+            <p>פותחים, בוחרים איך משתמשים, ומתחילים לרשום שעות.</p>
+            <button className="l2-btn white big" onClick={installDesktop}>
+              <MonitorDown size={22} /> {canPrompt ? 'התקנה במחשב' : 'פתיחת האפליקציה'}
+            </button>
+          </>
+        )}
+      </section>
+
       <footer className="l2-footer">
-        <button className="l2-link dark" onClick={proceed}>{device === 'desktop' ? 'פתיחת האפליקציה בדפדפן' : 'המשך בדפדפן בלי להתקין'}</button>
         <small>שעון נוכחות · גרסה {__APP_VERSION__}</small>
       </footer>
     </div>
