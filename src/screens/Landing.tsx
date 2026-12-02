@@ -150,9 +150,10 @@ export function Landing({ onContinue }: { onContinue: () => void }) {
     const delta = card.getBoundingClientRect().left + card.offsetWidth / 2 - (box.getBoundingClientRect().left + box.clientWidth / 2);
     box.scrollBy({ left: delta, behavior: smooth ? 'smooth' : 'auto' });
   };
+  const resizing = useRef(false);
   const onPlansScroll = () => {
     const box = plansRef.current;
-    if (!box) return;
+    if (!box || resizing.current) return;
     const mid = box.getBoundingClientRect().left + box.clientWidth / 2;
     let best = 0;
     let dist = Infinity;
@@ -163,8 +164,23 @@ export function Landing({ onContinue }: { onContinue: () => void }) {
     });
     setPlan(best);
   };
+  const planRef = useRef(1);
+  planRef.current = plan;
   useEffect(() => {
     if (window.matchMedia('(max-width: 799px)').matches) goPlan(1, false);
+    // Rotating the phone (or any resize) keeps the current card centered.
+    let t: ReturnType<typeof setTimeout> | null = null;
+    const onResize = () => {
+      // Hold the current card while the layout changes, then center it again.
+      resizing.current = true;
+      if (t) clearTimeout(t);
+      t = setTimeout(() => {
+        goPlan(planRef.current, false);
+        requestAnimationFrame(() => requestAnimationFrame(() => (resizing.current = false)));
+      }, 150);
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const startCta = (label: string, cls = '') =>
