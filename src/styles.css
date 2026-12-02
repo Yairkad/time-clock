@@ -860,3 +860,10 @@ input.code-box:focus { outline: 2px solid var(--accent-2); border-color: transpa
 .l2-secondary { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin-top: 4px; }
 .l2-secondary .l2-btn { padding: 11px 12px; font-size: .95rem; backdrop-filter: blur(6px); }
 .l2-secondary .l2-btn:hover { background: rgba(255, 255, 255, .26); }
+/* install: one white button split in two — download | ⓘ how to install */
+.l2-split { display: flex; align-items: stretch; background: #fff; border-radius: 14px; box-shadow: 0 10px 30px rgba(0, 0, 0, .2); overflow: hidden; transition: transform .15s; }
+.l2-split:hover { transform: translateY(-2px); }
+.l2-split-main { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 16px 12px; color: #0f766e; font-weight: 800; font-size: 1.15rem; text-decoration: none; }
+.l2-split-info { flex: none; width: 56px; display: grid; place-items: center; border: 0; border-inline-start: 1px solid #e2e8f0; background: none; color: #0f766e; cursor: pointer; }
+.l2-split-info:hover, .l2-split-info.on { background: #ecfdf5; }
+.l2-steps b { display: block; }
