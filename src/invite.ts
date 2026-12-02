@@ -46,8 +46,9 @@ export function captureInviteCode(code: string) {
 export async function startOver(service: { updateSettings: (p: Record<string, unknown>) => Promise<void> }) {
   await service.updateSettings({ onboarded: false, role: undefined, business: null, isAdmin: false, lockedMonths: [] });
   for (const k of ['tc-landing-seen', 'tc-mode', 'tc-min-version']) localStorage.removeItem(k);
-  location.hash = '';
-  location.reload();
+  history.replaceState(null, '', location.pathname + location.search);
+  // The app switches to the welcome screen (and the landing page in a browser) without a reload.
+  window.dispatchEvent(new Event('tc-start-over'));
 }
 
 /** Opens the landing page ("home page and app download") from inside the app. */
