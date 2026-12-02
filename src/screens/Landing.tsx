@@ -133,7 +133,9 @@ export function Landing({ onContinue }: { onContinue: () => void }) {
     return () => io.disconnect();
   }, []);
 
-  const highlight: Audience = code ? 'employee' : 'manager';
+  // Only an invite highlights a card (the employee one).
+  const highlight: Audience | null = code ? 'employee' : null;
+  const [plan, setPlan] = useState(0);
   const startCta = (label: string, cls = '') =>
     device === 'android' ? (
       <a className={`l2-btn ${cls}`} href={APK_HREF} download="time-clock.apk" onClick={() => setDownloaded(true)}>{label}</a>
@@ -229,10 +231,16 @@ export function Landing({ onContinue }: { onContinue: () => void }) {
       <section className="l2-wrap l2-section reveal">
         <h2>בחרו איך אתם משתמשים</h2>
         <p className="l2-sub">כל האפשרויות כלולות — בחינם, בלי הגבלה</p>
-        <div className="l2-plans">
+        <div
+          className="l2-plans"
+          onScroll={(e) => {
+            const el = e.currentTarget;
+            setPlan(Math.round(Math.abs(el.scrollLeft) / (el.scrollWidth / AUDIENCES.length)));
+          }}
+        >
           {AUDIENCES.map(({ id, Icon, label, lead, points }) => (
             <div key={id} className={`l2-plan p-${id} ${id === highlight ? 'hot' : ''}`}>
-              {id === highlight && <span className="l2-badge">{code ? 'ההזמנה שלך' : 'הכי מלא'}</span>}
+              {id === highlight && <span className="l2-badge">ההזמנה שלך</span>}
               <span className="l2-picon"><Icon size={24} /></span>
               <h3>{label}</h3>
               <small className="l2-lead">{lead}</small>
@@ -243,6 +251,9 @@ export function Landing({ onContinue }: { onContinue: () => void }) {
               {startCta(id === 'manager' ? 'לפתוח עסק' : id === 'employee' ? 'להצטרף לעסק' : 'להתחיל לרשום', id === highlight ? 'grad' : 'outline')}
             </div>
           ))}
+        </div>
+        <div className="l2-dots" aria-hidden="true">
+          {AUDIENCES.map((a, i) => <span key={a.id} className={i === plan ? 'on' : ''} />)}
         </div>
       </section>
 

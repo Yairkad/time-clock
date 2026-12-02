@@ -825,3 +825,26 @@ input.code-box:focus { outline: 2px solid var(--accent-2); border-color: transpa
   .l2-faq { grid-template-columns: 1fr 1fr; }
   .l2-section { padding-top: 64px; }
 }
+
+/* Landing v2 — phone: shorter page */
+.l2-dots { display: none; }
+@media (max-width: 799px) {
+  .l2-hero { padding: 26px 0 44px; }
+  .l2-hero h1 { font-size: 2rem; }
+  .l2-phone { display: none; }
+  .l2-features { gap: 8px; margin-top: -26px; }
+  .l2-feature { flex-direction: row; align-items: center; gap: 8px; padding: 12px; }
+  .l2-feature small { display: none; }
+  .l2-ficon { width: 34px; height: 34px; flex-shrink: 0; }
+  .l2-section { padding-top: 30px; }
+  /* plan cards: swipe sideways, one at a time */
+  .l2-plans { grid-auto-flow: column; grid-auto-columns: 86%; overflow-x: auto; scroll-snap-type: x mandatory; gap: 12px;
+    padding: 6px 4px 10px; margin: 0 -4px; scrollbar-width: none; }
+  .l2-plans::-webkit-scrollbar { display: none; }
+  .l2-plan { scroll-snap-align: center; }
+  .l2-dots { display: flex; justify-content: center; gap: 6px; }
+  .l2-dots span { width: 7px; height: 7px; border-radius: 99px; background: var(--border); transition: width .2s, background .2s; }
+  .l2-dots span.on { width: 20px; background: var(--accent-fg); }
+  .l2-how li { padding: 10px 12px; }
+  .l2-footer { padding: 26px 20px 24px; }
+}
