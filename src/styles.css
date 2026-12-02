@@ -873,3 +873,11 @@ button, input, select, textarea { font-family: inherit; }
 /* Feature cards: icon and text centered */
 .l2-feature { align-items: center; text-align: center; }
 @media (max-width: 799px) { .l2-feature { justify-content: center; } }
+
+/* Password recovery */
+.recovery-code {
+  font: 700 1.35rem/1.4 ui-monospace, monospace; letter-spacing: 1px; text-align: center;
+  padding: 14px; border-radius: 12px; background: var(--bg); color: var(--text); user-select: all;
+}
+.link-btn { background: none; border: 0; padding: 4px 0; color: var(--accent-fg); font: inherit; cursor: pointer; text-decoration: underline; }
+.signin-gate { max-width: 460px; margin: 24px auto; padding: 0 16px; }

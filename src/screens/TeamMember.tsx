@@ -30,7 +30,7 @@ export function TeamMember({ userId, onBack }: { userId: string; onBack: () => v
   const business = service.settings().business!;
   const [period, setPeriod] = usePeriod();
   const [review, setReview] = useState<TeamShift | null>(null);
-  const [dialog, setDialog] = useState<'rate' | 'nick' | 'export' | 'add' | 'remove' | 'pay' | null>(null);
+  const [dialog, setDialog] = useState<'rate' | 'nick' | 'export' | 'add' | 'remove' | 'pay' | 'password' | null>(null);
 
   const { data, loading, reload } = useCached(
     `biz:${business.id}:member:${userId}:${period.from}:${period.to}`,
@@ -191,6 +191,7 @@ export function TeamMember({ userId, onBack }: { userId: string; onBack: () => v
           right={<span className="muted">{currentRate ? `${formatRate(currentRate.rate)} מ־${dateKeyToDisplay(currentRate.from).slice(0, 8)}` : 'לפי העובד'}</span>}
           onClick={() => setDialog('rate')}
         />
+        {member?.status === 'active' && <Row title="איפוס סיסמה" sub="אם העובד שכח את הסיסמה" onClick={() => setDialog('password')} chevron={false} />}
         {member?.status === 'active' && <Row title="הסרה מהעסק" danger onClick={() => setDialog('remove')} chevron={false} />}
       </Group>
 
@@ -231,6 +232,7 @@ export function TeamMember({ userId, onBack }: { userId: string; onBack: () => v
           onSave={(start, end, brk, note) => run(() => team.addMemberShift(business.id, userId, start, end, brk, note), 'הרישום נוסף').then(() => setDialog(null))}
         />
       )}
+      {dialog === 'password' && <ResetPasswordDialog name={name} businessId={business.id} userId={userId} onClose={() => setDialog(null)} />}
       {dialog === 'remove' && (
         <RemoveDialog
           name={name}
@@ -476,6 +478,39 @@ function AddShiftDialog({ onClose, onSave }: { onClose: () => void; onSave: (sta
       </div>
       <div className="actions">
         <button className="btn primary" onClick={save}>הוספה</button>
+        <button className="btn" onClick={onClose}>ביטול</button>
+      </div>
+    </Modal>
+  );
+}
+
+function ResetPasswordDialog({ name, businessId, userId, onClose }: { name: string; businessId: string; userId: string; onClose: () => void }) {
+  const team = useTeam()!;
+  const { toast } = useDialogs();
+  const [pw, setPw] = useState(() => Math.random().toString(36).slice(2, 10));
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    setBusy(true);
+    try {
+      await team.managerResetPassword(businessId, userId, pw);
+      toast('הסיסמה עודכנה — מסור אותה לעובד');
+      onClose();
+    } catch (e) {
+      toast((e as Error).message, 'error');
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal title={`איפוס סיסמה · ${name}`} onClose={onClose}>
+      <div className="form">
+        <label>
+          סיסמה חדשה
+          <input dir="ltr" value={pw} onChange={(e) => setPw(e.target.value)} />
+        </label>
+        <p className="muted small-text">מסור לעובד את הסיסמה. הוא יתנתק מכל המכשירים, יתחבר איתה ויוכל לשנות אותה בפרופיל.</p>
+      </div>
+      <div className="actions">
+        <button className="btn primary" disabled={busy || pw.length < 6} onClick={save}>{busy ? '…' : 'איפוס'}</button>
         <button className="btn" onClick={onClose}>ביטול</button>
       </div>
     </Modal>

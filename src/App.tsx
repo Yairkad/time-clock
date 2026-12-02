@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { SyncBadge } from './components/SyncPanel';
+import { SyncBadge, SyncPanel } from './components/SyncPanel';
 import { useDialogs } from './components/Dialogs';
 import { useData, useSync, useTeam } from './data/context';
 import { applyPendingActions, clearLegacyNotification, scheduleLongShiftReminder, setManagerWatch, setUserWatch, syncNativeState, TimeClock } from './native/timeclock';
@@ -323,7 +323,18 @@ export function App() {
     );
   }
 
-  const screen = (
+  // Manager / admin screens show server data: without an account they would only show a stale
+  // local copy (and actions would fail), so ask to sign in again.
+  const needsSignIn = mode !== 'personal' && syncStatus.state === 'signed-out';
+  const screen = needsSignIn ? (
+    <div className="signin-gate">
+      <div className="card">
+        <h2>נדרשת התחברות</h2>
+        <p className="muted">{mode === 'admin' ? 'ניהול המערכת' : 'ניהול העסק'} זמין רק כשמחוברים לחשבון. התחבר שוב כדי להמשיך.</p>
+        <SyncPanel />
+      </div>
+    </div>
+  ) : (
     <>
       {mode === 'personal' && tab === 'home' && <Home goEmployers={() => go('settings/employer/new')} goStats={() => go('stats')} goTeam={() => go('team')} goJournal={() => go('journal')} />}
       {tab === 'stats' && <Stats onBack={() => history.length > 1 ? history.back() : go('home')} />}

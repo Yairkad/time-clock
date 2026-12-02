@@ -1,8 +1,8 @@
 import { clearScreenCache } from '../../data/useCached';
-import { Cloud, KeyRound, Landmark, LogOut, RefreshCw, User } from 'lucide-react';
+import { Cloud, KeyRound, Landmark, LifeBuoy, LogOut, RefreshCw, User } from 'lucide-react';
 import type { BankDetails } from '../../domain/types';
 import { SwitchRow } from './EmployerScreen';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Avatar } from '../../components/Avatar';
 import { Modal, useDialogs } from '../../components/Dialogs';
 import { Group, Row, SubHeader } from '../../components/SettingsList';
@@ -18,6 +18,7 @@ export function ProfileScreen({ onBack }: { onBack: () => void }) {
   const [editName, setEditName] = useState(false);
   const [changePw, setChangePw] = useState(false);
   const [editBank, setEditBank] = useState(false);
+  const [recovery, setRecovery] = useState(false);
   const s = service.settings();
   const name = s.profileName || s.defaultEmployeeName;
   const signedIn = !!sync && status.state !== 'signed-out' && status.state !== 'disabled';
@@ -75,6 +76,7 @@ export function ProfileScreen({ onBack }: { onBack: () => void }) {
               chevron={false}
             />
             <Row icon={KeyRound} color="#6366f1" title="שינוי סיסמה" onClick={() => setChangePw(true)} />
+            <Row icon={LifeBuoy} color="#0d9488" title="קוד שחזור סיסמה" sub="למקרה שתשכח את הסיסמה" onClick={() => setRecovery(true)} />
           </Group>
           <Group>
             <Row icon={LogOut} color="#dc2626" title="התנתקות" danger onClick={logout} chevron={false} />
@@ -91,6 +93,7 @@ export function ProfileScreen({ onBack }: { onBack: () => void }) {
       {editName && <NameDialog onClose={() => setEditName(false)} />}
       {editBank && <BankDialog onClose={() => setEditBank(false)} />}
       {changePw && <PasswordDialog onClose={() => setChangePw(false)} />}
+      {recovery && <RecoveryCodeDialog onClose={() => setRecovery(false)} />}
     </div>
   );
 }
@@ -158,6 +161,62 @@ function PasswordDialog({ onClose }: { onClose: () => void }) {
       <div className="actions">
         <button className="btn primary" disabled={busy || !cur || !next} onClick={save}>{busy ? '…' : 'שמירה'}</button>
         <button className="btn" onClick={onClose}>ביטול</button>
+      </div>
+    </Modal>
+  );
+}
+
+/** Creates a recovery code and shows it once. */
+function RecoveryCodeDialog({ onClose }: { onClose: () => void }) {
+  const { sync } = useSync();
+  const { toast } = useDialogs();
+  const [since, setSince] = useState<number | null | undefined>(undefined);
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    void sync?.recoveryCodeDate().then(setSince, (e) => {
+      setSince(null);
+      toast((e as Error).message, 'error');
+    });
+  }, [sync]);
+  const create = async () => {
+    setBusy(true);
+    try {
+      setCode(await sync!.newRecoveryCode());
+    } catch (e) {
+      toast((e as Error).message, 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal title="קוד שחזור סיסמה" onClose={onClose}>
+      {code ? (
+        <div className="form">
+          <p>שמור את הקוד במקום בטוח (צילום מסך, פתק, מנהל סיסמאות). הוא יוצג רק עכשיו.</p>
+          <div className="recovery-code" dir="ltr">{code}</div>
+          <p className="muted small-text">אם תשכח את הסיסמה: במסך ההתחברות → "שכחתי סיסמה" → שם המשתמש + הקוד. אחרי שימוש הקוד מתבטל וצריך ליצור חדש.</p>
+        </div>
+      ) : (
+        <div className="form">
+          <p>
+            הקוד מאפשר לקבוע סיסמה חדשה בלי מנהל.
+            {since === undefined ? ' …' : since ? ` כבר יש לך קוד (נוצר ב־${formatDate(since)}). יצירת קוד חדש תבטל את הקודם.` : ' עדיין אין לך קוד.'}
+          </p>
+        </div>
+      )}
+      <div className="actions">
+        {code ? (
+          <>
+            <button className="btn primary" onClick={() => void navigator.clipboard?.writeText(code).then(() => toast('הועתק'))}>העתקה</button>
+            <button className="btn" onClick={onClose}>שמרתי</button>
+          </>
+        ) : (
+          <>
+            <button className="btn primary" disabled={busy || since === undefined} onClick={create}>{busy ? '…' : since ? 'יצירת קוד חדש' : 'יצירת קוד'}</button>
+            <button className="btn" onClick={onClose}>ביטול</button>
+          </>
+        )}
       </div>
     </Modal>
   );

@@ -239,6 +239,30 @@ export class SyncAdapter implements DataAdapter {
     if (error) throw new Error(authMessage(error.message));
     return !data.session;
   }
+  /** Signed out: sets a new password with the personal recovery code. */
+  async recoverPassword(username: string, code: string, password: string) {
+    if (!this.client) throw new Error('הענן לא מוגדר');
+    if (password.length < 6) throw new Error('הסיסמה חייבת להכיל לפחות 6 תווים');
+    const { error } = await this.client.rpc('recover_password', { p_email: toAuthEmail(username), p_code: code, p_password: password });
+    if (error) throw new Error(recoveryMessage(error.message));
+  }
+  /** Creates a new recovery code (replaces the old one) and returns it, to show once. */
+  async newRecoveryCode(): Promise<string> {
+    if (!this.client || !this.session) throw new Error('יש להתחבר קודם');
+    const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    const raw = Array.from(bytes, (b) => abc[b % abc.length]).join('');
+    const { error } = await this.client.rpc('set_my_recovery_code', { p_code: raw });
+    if (error) throw new Error(recoveryMessage(error.message));
+    return raw.match(/.{4}/g)!.join('-');
+  }
+  /** When my recovery code was created, or null if I have none. */
+  async recoveryCodeDate(): Promise<number | null> {
+    if (!this.client || !this.session) return null;
+    const { data, error } = await this.client.rpc('has_recovery_code');
+    if (error) throw new Error(recoveryMessage(error.message));
+    return data ? new Date(data as string).getTime() : null;
+  }
   /** Signs out; optionally wipes this device's data. */
   async signOut(clearLocal: boolean) {
     await this.client?.auth.signOut();
@@ -424,6 +448,17 @@ export class SyncAdapter implements DataAdapter {
 }
 
 /** Accepts a username (Hebrew or English letters, digits, space, . _ -) or a full email address. */
+function recoveryMessage(m: string): string {
+  const l = m.toLowerCase();
+  if (l.includes('invalid recovery')) return 'שם המשתמש או קוד השחזור שגויים';
+  if (l.includes('too many attempts')) return 'יותר מדי ניסיונות שגויים — נסה שוב בעוד שעה';
+  if (l.includes('password too short')) return 'הסיסמה חייבת להכיל לפחות 6 תווים';
+  if (l.includes('account blocked')) return 'החשבון חסום — יש לפנות למנהל המערכת';
+  if (l.includes('could not find') || l.includes('does not exist')) return 'שחזור סיסמה עוד לא הופעל בשרת (חסר SQL)';
+  if (l.includes('fetch')) return 'אין חיבור לשרת';
+  return m || 'שגיאה';
+}
+
 export function toAuthEmail(input: string): string {
   const v = input.trim().toLowerCase();
   if (v.includes('@')) return v;

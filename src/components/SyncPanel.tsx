@@ -29,7 +29,8 @@ export function SyncPanel() {
   const { toast, confirm } = useDialogs();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [mode, setMode] = useState<'in' | 'up'>('in');
+  const [mode, setMode] = useState<'in' | 'up' | 'forgot'>('in');
+  const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
 
   if (!sync || status.state === 'disabled') {
@@ -46,6 +47,48 @@ export function SyncPanel() {
       setBusy(false);
     }
   };
+
+  if (status.state === 'signed-out' && mode === 'forgot') {
+    const recover = () =>
+      run(async () => {
+        if (!username.trim() || !code.trim() || !password) throw new Error('יש למלא שם משתמש, קוד שחזור וסיסמה חדשה');
+        await sync.recoverPassword(username, code, password);
+        await sync.signIn(username, password);
+        setCode('');
+        setMode('in');
+        toast('הסיסמה עודכנה ואתה מחובר. כדאי ליצור קוד שחזור חדש בפרופיל');
+      });
+    return (
+      <form
+        className="form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void recover();
+        }}
+      >
+        <b>שכחתי סיסמה</b>
+        <p className="muted small-text">
+          <b>עובד בעסק?</b> אפשר לבקש מהמנהל לאפס לך סיסמה (בצוות → העובד → איפוס סיסמה).
+          <br />
+          <b>יש לך קוד שחזור?</b> הזן אותו כאן וקבע סיסמה חדשה.
+        </p>
+        <label>
+          שם משתמש
+          <input autoComplete="username" autoCapitalize="none" spellCheck={false} dir="auto" value={username} onChange={(e) => setUsername(e.target.value)} />
+        </label>
+        <label>
+          קוד שחזור
+          <input autoCapitalize="characters" autoComplete="off" spellCheck={false} dir="ltr" value={code} onChange={(e) => setCode(e.target.value)} placeholder="XXXX-XXXX-XXXX-XXXX" />
+        </label>
+        <label>
+          סיסמה חדשה
+          <input type="password" autoComplete="new-password" dir="ltr" value={password} onChange={(e) => setPassword(e.target.value)} />
+        </label>
+        <button className="btn primary" disabled={busy}>{busy ? '…' : 'קביעת סיסמה חדשה'}</button>
+        <button type="button" className="link-btn" onClick={() => setMode('in')}>חזרה להתחברות</button>
+      </form>
+    );
+  }
 
   if (status.state === 'signed-out') {
     const submit = () =>
@@ -98,6 +141,7 @@ export function SyncPanel() {
           />
         </label>
         <button className="btn primary" disabled={busy}>{busy ? '…' : mode === 'in' ? 'התחברות' : 'יצירת חשבון'}</button>
+        {mode === 'in' && <button type="button" className="link-btn" onClick={() => setMode('forgot')}>שכחתי סיסמה</button>}
       </form>
     );
   }

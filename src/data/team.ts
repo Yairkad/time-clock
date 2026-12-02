@@ -205,6 +205,7 @@ function teamError(e: { message?: string } | null): Error {
   if (m.includes('name required')) return new Error('יש להזין שם עסק');
   if (m.includes('approval required')) return new Error('פתיחת עסק דורשת אישור — יש לשלוח בקשה');
   if (m.includes('cannot block yourself') || m.includes('cannot delete yourself')) return new Error('לא ניתן לבצע פעולה זו על החשבון שלך');
+  if (m.includes('cannot reset')) return new Error('לא ניתן לאפס את הסיסמה של המשתמש הזה');
   if (m.includes('password too short')) return new Error('הסיסמה חייבת להכיל לפחות 6 תווים');
   if (m.includes('business suspended')) return new Error('העסק מושבת כרגע — לא ניתן להצטרף');
   if (m.includes('owner cannot join')) return new Error('זה העסק שלך — אין צורך להצטרף');
@@ -666,6 +667,12 @@ export class TeamService {
 
   async adminResetPassword(userId: string, password: string) {
     const { error } = await this.db.rpc('admin_reset_password', { p_user: userId, p_password: password });
+    if (error) throw teamError(error);
+  }
+
+  /** Manager: new password for an employee of the business. */
+  async managerResetPassword(businessId: string, userId: string, password: string) {
+    const { error } = await this.db.rpc('manager_reset_password', { p_business: businessId, p_user: userId, p_password: password });
     if (error) throw teamError(error);
   }
 
