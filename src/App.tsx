@@ -46,7 +46,7 @@ export function App() {
   const [preferred, setPreferred] = useState<string | null>(() => (launchedFromInvite ? 'personal' : localStorage.getItem(MODE_KEY)));
   const mode = resolveMode(preferred, modes);
   const nav = navItems(mode);
-  const [onboarding] = useState(() => service.employers().length === 0 && !service.settings().onboarded);
+  const [onboarding, setOnboarding] = useState(() => service.employers().length === 0 && !service.settings().onboarded);
   // An invite link always shows the landing page in the browser (install / open in the app).
   const [showLanding, setShowLanding] = useState(
     () => !isNative() && !isStandalone() && ((onboardingAtLaunch(service) && !landingSeen()) || launchedFromInvite),
@@ -259,6 +259,18 @@ export function App() {
     };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+
+  // Signed out with the device wiped: back to the very start (no tabs).
+  useEffect(() => {
+    const restart = () => {
+      setPreferred(null);
+      setRoute('');
+      setOnboarding(true);
+      if (!isNative() && !isStandalone()) setShowLanding(true);
+    };
+    window.addEventListener('tc-start-over', restart);
+    return () => window.removeEventListener('tc-start-over', restart);
   }, []);
 
   // "Home page and app download" from settings.
