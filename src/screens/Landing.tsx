@@ -1,4 +1,4 @@
-import { BarChart3, Briefcase, ChevronLeft, ChevronRight, Building2, Check, Clock, Copy, User, Download, MonitorDown, Share, SquarePlus, Users, Wallet } from 'lucide-react';
+import { BarChart3, Briefcase, ChevronLeft, ChevronRight, Globe, LogIn, Building2, Check, Clock, Copy, User, Download, MonitorDown, Share, SquarePlus, Users, Wallet } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { appInviteLink, peekInviteCode } from '../invite';
 
@@ -232,8 +232,12 @@ export function Landing({ onContinue }: { onContinue: () => void }) {
                   <small className="l2-ver">גרסה {__APP_VERSION__} · לאנדרואיד: לפתוח את הכתובת הזו בטלפון</small>
                 </>
               )}
-              {(device !== 'desktop' || canPrompt) && <button className="l2-link" onClick={proceed}>המשך בדפדפן בלי להתקין</button>}
-              <button className="l2-link" onClick={login}>יש לי כבר חשבון — התחברות</button>
+              <div className="l2-secondary">
+                {(device !== 'desktop' || canPrompt) && (
+                  <button className="l2-btn ghost" onClick={proceed}><Globe size={17} /> המשך בדפדפן</button>
+                )}
+                <button className="l2-btn ghost" onClick={login}><LogIn size={17} /> כניסה לחשבון</button>
+              </div>
             </div>
           </div>
 

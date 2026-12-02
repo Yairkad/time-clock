@@ -857,3 +857,6 @@ input.code-box:focus { outline: 2px solid var(--accent-2); border-color: transpa
   .l2-how li { padding: 10px 12px; }
   .l2-footer { padding: 26px 20px 24px; }
 }
+.l2-secondary { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; margin-top: 4px; }
+.l2-secondary .l2-btn { padding: 11px 12px; font-size: .95rem; backdrop-filter: blur(6px); }
+.l2-secondary .l2-btn:hover { background: rgba(255, 255, 255, .26); }
